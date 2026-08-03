@@ -451,3 +451,331 @@ DHT22の実機データ検証で、`MIGRATION_PLAN.md`が「最重要かつ最�
 ### 未実施・次の受入条件
 
 修正版カナリアはPiへ配備済みだがサービスはinactiveのままで、実データ記録は未実施。systemd SIGKILL障害注入も未実施。保守時間帯にweek09とカナリアを安全に停止できる場合のみ、`FAULT_INJECTION.md`に従って実行する。修正前カナリアCSVのUART値は競合の影響を受け得るため、移行判定には使用しない。
+
+## 2026-07-21: カナリアの完全受動化とdirectアクセスのOSレベル制限
+
+### 判断
+
+UARTだけでなく、GPIOボタンとDHT22も本番directとpi4gpioカナリアが同じ物理資源へ触れる構成だった。I2C/SPIを含め、pi4gpiodのLockTableではdaemonを経由しないプロセスを禁止できないため、本番がdirectである間のハードウェア並行比較そのものを停止する方針へ変更した。
+
+### 実施内容
+
+1. `canary_compare.py`から`rpi_sensors`および全センサーインスタンスを除去
+2. 全センサー値を本番journalの「送信準備」payloadから転記する受動監視へ変更
+3. pi4gpiodは空JSONに対するエラー応答だけで監視し、ハードウェア操作を送らない
+4. カナリアunitへ`PrivateDevices=true`・`DevicePolicy=closed`・カーネル保護・AF_UNIX限定を追加
+5. 起動時にGPIO/I2C/SPI/UARTデバイスが見えないことを検証するフラグを追加
+6. 本番pi4gpio移行後に適用する`DevicePolicy=closed`付きsystemd drop-inを追加
+7. 共有Pi全体のudev権限は変えず、week09サービスだけを制限する設計を`EXCLUSIVE_ACCESS.md`へ記録
+
+### ローカル検証
+
+- 受動カナリア／systemd安全性／障害注入テスト11件: 成功
+- Pythonクライアントテスト6件: 成功
+- Python構文検査: 成功
+- `cargo fmt --all -- --check`: 成功
+- `cargo check --target aarch64-unknown-linux-gnu --all-targets`: 成功
+- `cargo clippy --target aarch64-unknown-linux-gnu --all-targets -- -D warnings`: 成功
+- `git diff --check`: 成功
+- カナリアモジュールに`rpi_sensors`・`lgpio`・`spidev`・`smbus2`・`serial`のimportがないことをASTで検査
+- unitとdrop-inにデバイス・カーネル保護設定が存在することを自動検査
+
+### 実機状態
+
+直接のTailscale接続とmDNSは利用できなかったが、`buffalo-srv-cf`経由のSSH jumpでPiへ到達し、既存ファイルを`/home/pi/pi4gpio/backups/20260721_passive_canary`へ保存して配備した。
+
+- `canary-compare.service`だけを再起動し、week09本番とpi4gpiodは停止・再起動していない
+- カナリアPID 39139、week09 PID 1253、pi4gpiod PID 967で複数周期を確認。全サービス`active/running`、`NRestarts=0`
+- カナリアのprivate `/dev`にGPIO/I2C/SPI/UARTデバイスが存在せず、それらを指すFDも0件
+- 本番サービス状態、journalの全8センサー値、pi4gpiodソケット応答が連続して正常
+- week09のjournald出力が約260秒間隔でまとめて反映されることを実測。サービス状態は30秒ごとに即時確認し、payload鮮度は360秒で停止判定するよう調整。259秒まで正常を維持し、次のflush後に59秒へ戻ることを確認
+- ログローテーション設定を配置し、構文・対象・権限を`logrotate --debug`で確認
+- `systemd-analyze verify`成功後、カナリアを`enabled/active`へ移行。自動起動登録時にも3サービスのPIDは不変
+- 本番pi4gpio移行用drop-inはリポジトリへ配置しただけで、direct稼働中の`/etc`には適用していない
+
+これにより、現行direct本番と併存するカナリアからのDHT22／ボタン／UARTを含む二重アクセスは、コードとOSデバイス制限の二重で解消した。Pi4gpio経由クライアントと任意のdirectプロセスをdaemon単体で排他することはできないため、将来のweek09切替時は専用drop-inでバックエンドをpi4gpioへ固定し、同じサービスからのdirectデバイスアクセスを禁止する。
+
+## 2026-07-21: 常駐カナリアの撤去と5秒取得の評価
+
+完全受動版カナリアは安全に動作したが、センサーハードウェアを検証せず、week09本番の状態とjournalを再確認するだけである。既存の`sensor-monitor.service`がDBを5秒周期で監視し、30秒無通信と値域異常を検出していること、direct本番はpi4gpiodを利用していないことから、常駐させる運用上の利益は小さいと判断した。
+
+- `canary-compare.service`をdisable/stopし、実機のunitと自動起動リンクを削除
+- 専用logrotate設定と旧版を含むカナリアCSV 4ファイル（約2.9MB）を削除
+- systemdで`LoadState=not-found`、`ActiveState=inactive`を確認
+- week09はPID 1253、pi4gpiodはPID 967のままactive/running、両方`NRestarts=0`
+- スクリプトと安全なunitテンプレートは将来の保守時間帯・移行診断用としてリポジトリに保持
+
+5秒取得については、DHT22の最小読み取り間隔2秒を満たし、MH-Z19CのUART処理も通常約0.1秒なので仕様上は可能。ただしDHT22は失敗時に2秒間隔で最大5回リトライし、最悪時は5秒周期を超える。全センサーを毎回読み直す単純変更より、送信周期を環境変数化して5秒試験を行い、DHT22/CO2は必要に応じてキャッシュまたは低頻度化する方式を推奨する。
+
+## 2026-07-22: Pi4gpio試験事前準備の再開確認
+
+中断チェックポイントから再開し、停止直前に追加したjournal失敗集計を含む運用スクリプトを再検証した。
+
+- 運用スクリプトテスト18件、Pythonクライアントテスト6件、week09周期設定テスト4件: 成功
+- Python構文、Rust format、aarch64向けcheck/clippy、`git diff --check`: 成功
+- Windowsホスト向けRust clippyはLinux専用APIのため不適用。CIと同じLinuxターゲット向けcheck/clippyは成功
+- journal解析が指定時間に1時間加算して失敗行を数えていた不具合を発見。指定時間を正確に使うよう修正し、回帰テストを追加
+- 修正版を`/home/pi/pi4gpio/scripts/analyze_direct_journal.py`へ配置。ローカル／Pi SHA-256一致を確認
+- 配置前後ともweek09 PID 1253、pi4gpiod PID 967、両方`active/running`・`NRestarts=0`
+- 本番サービスの停止・再起動、周期変更、センサーハードウェア試験は行っていない
+
+直近24時間を指定したjournal集計では、連続送信payloadの保持範囲がまだ19.308時間だったため正式24時間基準には未到達。部分基準はtimer 6,948件、平均周期10.005秒、DHT22成功率99.122%、BME280 99.928%、MH-Z19C 98.647%、ネットワーク通信エラー0件。センサー失敗を含む周期は1,831件で、複数センサー失敗により送信自体を抑止した周期も含むため、送信済みpayload内の欠損数とは直接一致しない。2026-07-22 05:39 JST以降に再集計する。
+
+## 2026-07-23: 正式24時間direct基準の取得
+
+本番サービス、設定、ハードウェアを変更せず、Piのjournalと受信サーバーのSQLite正本を読み取り専用で集計した。SQLiteはURIの`mode=ro`と`PRAGMA query_only=ON`を併用した。
+
+### 実行前安全確認
+
+- week09: PID 1253、`active/running`、`NRestarts=0`、`ExecMainStatus=0`
+- pi4gpiod: PID 967、`active/running`、`NRestarts=0`、`ExecMainStatus=0`
+- sensor-server: PID 223299、`active/running`、`NRestarts=0`、`ExecMainStatus=0`
+- カナリア: `not-found/inactive`
+- week09の`RPI_SENSOR_BACKEND`指定とdrop-inはなく、10秒direct運転を維持
+- Pi上のjournal解析スクリプトとローカルのSHA-256が一致
+- 本番停止・再起動、周期変更、ハードウェア操作、障害注入は実施していない
+
+### 正式基準値
+
+- 判定条件: 24時間指定に対し実時間23.99時間以上
+- journal: 2026-07-22 10:20:30～2026-07-23 10:20:26、23.999時間、8,636件
+- SQLite: 2026-07-22 10:21:20～2026-07-23 10:21:16、23.999時間、8,636件
+- timer 8,636件、button 0件、平均周期10.005秒、最小10秒、最大11秒、10秒±0.5秒外46件
+- light/sound/joystick/potentiometer/DHT22/BME280/MH-Z19Cは全て8,636/8,636件有効（100%）
+- journalのセンサー失敗周期0件、各対象センサー失敗言及0件、通信エラー0件
+- 値域: DHT22 28.1～32.5℃、湿度56.2～69.7%、気圧1005.374～1008.71hPa、CO2 400～527ppm
+- 両経路はレコード数、周期統計、有効レコード数、値域が一致。取得時刻差50秒による平均値の丸め差は最大0.002
+- 現行directクライアントは取得処理時間を記録しないため、処理時間比較はPi4gpio試験側の参考値だけになる
+
+sensor-serverは2026-07-22 15:41:56 JSTに起動しているが、この24時間窓の最大周期は11秒でデータ中断はない。取得後も3サービスのPID・状態・`NRestarts`は実行前と一致した。機械可読結果は`baselines/direct_24h_20260723.json`に保存した。
+
+## 2026-07-23: 初回Pi4gpio実機ハードウェア試験
+
+### 安全条件
+
+- week09 PID 1253だけがGPIO/I2C/SPI/UARTを保持していることを事前確認
+- 20分後にweek09を自動再開する一時systemdタイマーを設定してから、本番クライアントだけを停止
+- week09が`inactive/dead`、対象デバイス保持者0、pi4gpiod PID 967・`NRestarts=0`を確認してから実行
+- 隔離venvの`rpi-sensor-lib==0.2.0`、`pi4gpio-client==0.1.0`とランナーSHA-256一致を確認
+- 試験結果はPiローカルJSONLだけへ保存し、本番サーバーへ送信していない
+- 5秒周期、障害注入、drop-in適用は実施していない
+
+### 結果
+
+- スモーク1周期: 全項目成功、全体143.755ms、overrunなし
+- 既定60秒上限による予備7周期: 全項目成功、overrunなし
+- 本試験: `--duration 700 --cycles 60 --interval 10`、60/60周期完了
+- light/sound/joystick/potentiometer/button/DHT22/BME280/MH-Z19Cは全て60/60成功、再接続0
+- 導出した周期開始間隔は9.912～10.115秒、平均10.0秒、period overrun 0
+- 周期処理時間は平均313.563ms、最大8235.458ms。DHT22がcycle 3で8114.69ms、cycle 59で2046.001msかかったが、どちらも成功し10秒以内
+- BME280平均19.151ms、MH-Z19C平均100.729ms
+- FD数は全周期6で固定。RSSは16,544～16,696KiB、daemon PID 967・`NRestarts=0`で不変
+- 値域はDHT22 31.1～31.2℃／64.7～65.9%、気圧1007.658～1007.870hPa、CO2 400～404ppmでdirect基準範囲内
+
+### 切り戻し時に発見した問題
+
+60周期終了後にweek09を開始すると、direct PID 65539に加えてpi4gpiod PID 967も`/dev/i2c-1`、`/dev/spidev0.0`、`/dev/ttyS0`を保持していた。二重保持を継続させず、直ちにweek09を再停止した。
+
+原因は`socket.rs`のdaemon全体`HashMap`がI2C/SPI/UARTオブジェクトを初回open後にキャッシュし、Release／切断cleanupが`LockTable`だけを解放して実ハンドルをremove/dropしない構造である。
+
+競合解消中の接続断に備えて新しい10分自動復帰タイマーを設定し、direct停止中にpi4gpiodを再起動した。対象デバイス保持者0を確認してからweek09を開始し、最終的にdirect PID 65662だけが対象デバイスを保持、pi4gpiod PID 65616は残留FDなしとなった。両一時タイマーは解除済み。SQLiteの最新時刻は11:09:55、保守停止を含む最大間隔は794秒で、送信再開を確認した。
+
+機能試験と10分安定性は合格だが、単純なdirect切り戻しは不合格。本番移行は、キャッシュ済みハンドルをRelease／切断時にcloseする修正と、daemon再起動なしの切り戻し再試験が完了するまで保留する。機械可読結果は`baselines/pi4gpio_initial_10min_20260723.json`に保存した。
+
+## 2026-07-23: 残留FDの恒久修正（ローカル実装）
+
+初回実機試験で確認したI2C/SPI/UART残留FDに対し、daemonのハンドル寿命とロック所有権を修正した。
+
+- 遅延openしたI2C/SPI/UARTを`PeripheralHandles`へ集約し、BusIdに対応する要素をremove/dropできる構造へ変更
+- `LockTable::release_with`で所有者を確認し、ハンドルdrop完了後にロックを削除する。次所有者が取得した後に古いFDをcloseする競合窓を防止
+- 明示`Release`と正常／異常切断cleanupを同じ`release_owned_bus`へ統一
+- 非所有者の`Release`はハンドルをdropせず、既存所有者のロックも維持
+- `SO_PEERCRED`のUID/PIDにdaemon内接続`session_id`を加え、同一プロセスの再接続を別所有者として扱う。古いセッションのcleanupが新セッションを解放する経路を遮断
+- GPIOはピン単位操作で共有する`/dev/gpiomem`マッピングのため、今回のキャッシュclose対象は実機で残留を確認したI2C/SPI/UARTに限定
+
+追加したRust回帰テストは、明示Release時のdrop、切断時3種全ハンドルdrop、非所有者Release拒否、同一PID別セッションの排他を検証する。WindowsホストではLinux専用APIを含むためネイティブ`cargo test`は不適用だが、`aarch64-unknown-linux-gnu`向け`cargo check --workspace --all-targets`とClippy `-D warnings`でテストを含む全ターゲットのコンパイルに成功した。運用Python 18件、クライアント回復6件も成功。LinuxでのRustテスト実行と実機FD解放試験は未実施のため、本番移行ブロックは維持する。
+
+## 2026-07-23: 残留FD修正版の実機再試験
+
+GitHub Actions 3ジョブが成功し、Ubuntu上でRust 9テスト、host build、aarch64クロスビルドを確認した。コミット`ab94cd4`をGitアーカイブ化してPiの隔離パス`/home/pi/pi4gpio-fd-fix-ab94cd4`へ転送し、SHA-256一致後にPiネイティブでもRust 9テストとreleaseビルドを実行した。
+
+現行`/usr/local/bin/pi4gpiod`は`/usr/local/bin/pi4gpiod.before_fd_fix_ab94cd4`へ保存した。旧SHA-256は`ab058837...e3bc1a38`、修正版は`ce12a505...8c411d7`。direct PID 65662を動かしたままpi4gpio.serviceだけを更新し、修正版daemon PID 67666・`NRestarts=0`、direct無再起動、対象デバイスはdirectだけが保持することを確認した。
+
+20分後にdirectを自動再開する一時タイマーを設定してからdirectを停止し、対象デバイス保持者0を確認した。
+
+- スモーク1周期: 全項目成功、143.813ms、クライアント終了後の対象デバイス保持者0
+- 本試験60周期: 全項目60/60成功、再接続0、period overrun 0
+- 開始間隔平均9.999秒、最小7.956秒、最大12.046秒。DHT22の2.047秒リトライ周期を前後で補正した結果で、60周期全体の開始時刻差は589.930秒
+- 周期処理時間平均212.367ms、最大2170.194ms
+- FD数6固定、RSS 16,532～16,680KiB、daemon PID 67666・`NRestarts=0`で不変
+- 本試験終了後、daemonを再起動せず対象デバイス保持者0を確認
+- directを開始し、新PID 68125だけが`/dev/gpiochip0`、`/dev/i2c-1`、`/dev/spidev0.0`、`/dev/ttyS0`を保持。daemon PID 67666は保持なし
+- 自動復旧timer/serviceは`not-found/inactive`まで解除
+- sensor-server PID 223299・`NRestarts=0`。SQLiteは11:57:05から10秒周期で再開し、12:00:35まで確認。保守停止を含む最大間隔689秒
+
+これにより、残留FD修正とdaemon再起動なしのdirect切り戻し受入条件は合格した。機械可読結果は`baselines/pi4gpio_fd_fix_10min_20260723.json`に保存した。week09本番は引き続きdirect・10秒周期で稼働しており、次はPi4gpioバックエンドへの段階移行と連続運転である。
+
+## 2026-07-28: 汎用API境界の修正とPi4gpio 0.1.1実機配備
+
+### 発見
+
+- 2026-07-27 16:44:38 JST開始の0.2.2統合試験は約22.5時間、ACK 8,100件、
+  サービス再起動0、ACK異常0だったが、DHT22全再試行失敗が4周期あった
+- Pi4gpio本体の高速ポーリング終了判定が300µs固定で、説明もDHT22中心だった
+- バスと操作が不一致の要求でもロックを先に取得し、切断またはReleaseまで
+  無関係なバスを保持できた
+- read長、転送長、エッジ数、待機時間に上限がなく、誤要求でメモリや
+  blocking workerを長時間占有できた
+
+### 汎用Pi4gpio側の修正
+
+- `idle_timeout_us`を指定可能化。省略時は0.1.0互換の300µs
+- `glitch_filter_us`を追加。省略時0で生エッジを加工せず、信号仕様を知る
+  クライアントだけが指定する
+- バス種別と操作の整合性、および1MiB転送・60秒待機等の安全上限を
+  ハードウェアロック取得前に検査
+- READMEを汎用バス仲介の責務中心に改め、Week09は統合試験履歴として分離
+
+### センサーアダプター側の修正
+
+- rpi-sensor-lib 0.2.3で84番目の終端LOW幅も検査
+- 正当な大幅環境変化は安定値3回確認後に再基準化し、旧キャッシュによる
+  永久拒否を防止
+- DHT22の仕様上の最短パルス約26µsより短い10µsだけをグリッチ除外指定
+- 生エッジJSONLを5MiBで1世代ローテーション
+
+### 検証と配備
+
+- Pi隔離コピー: Rust 14件、Python client 7件、運用補助18件成功
+- PC: aarch64向けClippy `-D warnings`成功
+- rpi-sensor-lib: 41件、flake8、mypy成功
+- Week09 Ver3: 96件中93件成功、実PostgreSQL専用3件skip、Ruff成功
+- release binary SHA-256:
+  `5a251e4a76ec30bfa80336b5711fdf8faece79e7cb112ac00f6aad907c1c21cd`
+- pi4gpio-client 0.1.1 wheel SHA-256:
+  `84347979863387af504332bc574632ead7c23da31eb87561e32b72db29ef3095`
+- rpi-sensor-lib 0.2.3 wheel SHA-256:
+  `4e90b0d772ce5c3028530e6db22890c3ea926e3ebe20d6265bdfb8f1a4d69ad5`
+- 旧バイナリ・旧site-packagesを`/home/pi/pi4gpio-deploy-backup-20260728`へ保持
+- ブラウザとBuffalo側4サービスを停止せず、Pi取得側だけを停止して更新
+
+新しい24時間開始時刻は2026-07-28 15:22:52 JST。初期22 DB行は10列NULL 0、
+DHT異常0、device_seq欠損0。Pi4gpio/client/control agentはactive・NRestarts=0、
+client物理FD 0、ハードウェアFDはpi4gpiodだけが保持した。30分heartbeatで監視を継続する。
+
+## 2026-07-29: 0.1.1長時間試験の不合格と0.1.2ソケット保護
+
+### 0.1.1試験の最終集計
+
+2026-07-28 15:22:52～2026-07-29 15:22:52 JSTの正式24時間窓をPostgreSQLから
+読み取り専用で再集計した。
+
+- 8,635行、device_seq 42,046～50,680、sequence/message_id重複・欠損0
+- 最大計測間隔18.118秒、DHT異常値0、DHT以外8項目NULL 0
+- temp/hum NULL 6周期。各周期は単発で、誤値ではなくfail-closed欠測
+- queueは開始前からのrejected 12件だけでpending/retry 0
+- daemon/client/control-agentはNRestarts 0、client物理FD 0、
+  ハードウェアFDはdaemon単独所有
+- 生エッジログは5MiB設計に対して12,765,439 bytesまで増加
+
+広い品質基準ではDHT有効率99.9305%で99.9%を満たすが、この試験の厳格条件
+「10列NULL 0」と0.2.3ローテーション確認を満たさないため不合格とした。
+失敗ログは
+`/home/pi/sensor-v3-client/state/dht22_edge_failures.failed-soak-20260728T152252.jsonl`
+へ削除せず保存した。
+
+### ソケット消失の発見
+
+client再起動時、pi4gpio.service PID 77560はactiveだったが
+`/run/pi4gpio/pi4gpio.sock`が存在せず、新規接続が3回失敗した。
+daemon再起動でソケットを再生成すると接続は復旧した。
+
+0.1.1の`serve()`はbind前に既存パスを無条件で削除していた。第2daemonが同じパスを
+使用すると、正常daemonのソケット名を消せる。既存接続は継続するため、
+サービスactive・周期取得だけでは検知できない。
+
+### 0.1.2修正と検証
+
+- 接続可能な既存Unixソケットは`AddrInUse`で起動拒否し、削除しない
+- 通常ファイルも保持して起動拒否する
+- 接続不能なstale socketだけを削除する
+- active/stale/non-socketのRust回帰テスト3件を追加
+- PC: aarch64 all-target check、Clippy `-D warnings`合格
+- Pi: Rust 17件合格、release build成功
+- Week09: 97件中94件成功、実PostgreSQL専用3件skip
+- rpi-sensor-lib: 41件成功
+- 旧0.1.1:
+  `5a251e4a76ec30bfa80336b5711fdf8faece79e7cb112ac00f6aad907c1c21cd`
+- 0.1.2:
+  `6f53cff91611ba5167d451c12503da0f4004b102316fa36d504ab44be4147273`
+
+旧バイナリは
+`/home/pi/pi4gpio-deploy-backup-20260728/pi4gpiod-0.1.1-before-socket-fix`
+へ保存した。0.1.2配備後、同じソケットで第2daemonを起動するとexit 1と
+`another pi4gpiod is listening`になり、正規PID・ソケット・接続probeを維持した。
+
+新しい24時間開始時刻は2026-07-29 20:31:10 JST。初期4行は10列NULL 0、
+DHT異常0、device_seq欠損0。3サービスactive・NRestarts 0、client物理FD 0、
+ハードウェアFDはpi4gpiodだけが保持し、Buffalo側4サービスもactiveを維持した。
+
+## 2026-07-29: rpi-sensor-lib 0.2.4でDHT22採取を再調整
+
+20:31:10 JST開始の試験は22:38:27 JSTにDHT22の5回連続取得失敗を1周期検出し、
+厳格条件の10列NULL 0を満たさなくなったため不合格とした。Piのclient/control-agent
+だけを停止し、pi4gpiodとBuffalo側サービスは止めていない。
+
+生エッジは76/82/84件、曖昧HIGH、CRC、124～288µsの結合パルスなどで、
+デコーダーが全件fail-closedに拒否していた。DHT22側の10µs安定時間フィルターは、
+短い正規パルス中のpreemptionで遷移を失い得るため0へ戻した。汎用daemonの
+オプション機能は変更せず、DHT22アダプターの意味検査を維持した。
+再試行既定値は5から8へ増やし、古いキャッシュ値へのfallbackは採用していない。
+
+- rpi-sensor-lib 0.2.4: PC 42件、Pi 42件合格
+- Week09: 97件中94件合格、実PostgreSQL専用3件skip
+- Piビルドwheel SHA-256:
+  `9675bd46a08c460f45609ebb65dc1ae43d537feb15f3415ad859eac2b2e32358`
+- 旧0.2.3:
+  `/home/pi/sensor-v3-client/backups/20260729-2245-rpi-sensor-lib-0.2.3`
+- 失敗ログ:
+  `/home/pi/sensor-v3-client/state/dht22_edge_failures.failed-soak-20260729T223827.jsonl`
+
+新しい24時間開始時刻は2026-07-29 22:49:53 JST。初期11行は10列NULL 0、
+DHT異常0、device_seq欠損0、ACK異常0、pending/retry 0。client PID 98661、
+control-agent PID 98662、daemon PID 96486、全て`NRestarts=0`である。
+
+## 2026-07-30: Pi4gpio 0.1.2＋rpi-sensor-lib 0.2.4 24時間連続試験 合格
+
+### 試験期間
+
+- 開始: 2026-07-29 22:49:53 JST
+- 最終Pi確認: 2026-07-30 23:06:57 JST
+- 最終DB確認: 2026-07-30 23:07:13 JST
+- 評価時間: 24時間17分20秒
+
+### 最終受入結果
+
+- Pi4gpio 0.1.2 SHA-256:
+  `6f53cff91611ba5167d451c12503da0f4004b102316fa36d504ab44be4147273`
+- pi4gpio-client 0.1.1、rpi-sensor-lib 0.2.4
+- PostgreSQL 8,740行、device_seq 53,247～61,986、distinct 8,740、
+  `device_seq_gap_count=0`
+- 10センサー列NULL 0、DHT異常行0
+- temp 26.4～29.8℃、hum 47.8～61.8%
+- 約10秒周期の期待8,744周期に対して実績8,740周期
+- client journalの取得失敗、失敗センサー、保存拒否、ACK未確認、
+  基盤未接続、初期化エラー、Tracebackは0
+- 最終Pi確認時のDB保存ACK 8,738件。直後のDB集計は8,740行で、
+  確認コマンド間に進んだ2周期を含む
+- queue: pending 0、retry 0、rejected 12（開始前履歴から増加なし）
+- pi4gpio/client/control-agent: active、`NRestarts=0`
+- Buffalo app/monitor/PostgreSQL/server: active、`NRestarts=0`
+- Ver2: disabled/inactive
+- Unixソケット: 存在し接続probe成功
+- client物理FD 0。対象ハードウェアFDはpi4gpiod PID 96486だけが所有
+- FD数: daemon 15、client 4、control-agent 6
+- RSS: daemon 2,800 KiB、client 24,452 KiB、control-agent 26,488 KiB
+- DHT22診断ログは5MiB付近で正常に一世代ローテーション。
+  最終値は現行329,392 bytes、`.1` 5,245,737 bytes
+
+全受入条件を満たしたため合格とする。Pi4gpio本体は汎用GPIO/I2C/SPI/UART
+仲介層のままとし、DHT22の採取・検証・再試行はrpi-sensor-lib側に維持する。

@@ -292,6 +292,8 @@ class Pi4gpioClient:
         budget_ms: int,
         pre_pulse_low_ms: Optional[int] = None,
         pull: str = "none",
+        idle_timeout_us: int = 300,
+        glitch_filter_us: int = 0,
     ) -> list[dict[str, Any]]:
         """`gpio_watch_edges`（カーネルのGPIO v2エッジ割り込み、Tier 2）の
         代替。実機検証で、DHT22のような電圧遷移が緩やかなプロトコルでは
@@ -302,9 +304,10 @@ class Pi4gpioClient:
         （``[{"timestamp_ns": int, "rising": bool}, ...]``）なので、
         呼び出し側のデコードロジックはどちらを使っても変更不要。
 
-        `budget_ms`は最大ポーリング時間（daemon側では、これに加えて
-        「前回の遷移から一定時間変化が無ければ打ち切る」内部ロジックも
-        働く）。
+        `budget_ms`は最大ポーリング時間、`idle_timeout_us`は最後の遷移から
+        通信終了とみなすまでの無変化時間。`glitch_filter_us`を指定すると、
+        それより短く元のレベルへ戻る変化を除外する。対象信号の仕様が保証する
+        最短パルスより短い値だけを指定する。
         """
         response = self._request(
             {"type": "gpio", "pin": pin},
@@ -312,6 +315,8 @@ class Pi4gpioClient:
             {
                 "pre_pulse_low_ms": pre_pulse_low_ms,
                 "budget_ms": budget_ms,
+                "idle_timeout_us": idle_timeout_us,
+                "glitch_filter_us": glitch_filter_us,
                 "pull": pull,
             },
             min_response_timeout=budget_ms / 1000 + _RESPONSE_TIMEOUT_MARGIN_SEC,

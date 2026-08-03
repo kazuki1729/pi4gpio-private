@@ -1,13 +1,13 @@
 # セッション引き継ぎメモ（pi4gpioプロジェクト）
 
-`pi4gpio`は設計フェーズを終え、`FEATURE_PRIORITY.md`のTier 1（GPIO・I2C・SPI・UART基本読み書き）とTier 2（GPIOエッジ検出/通知）、Pythonクライアントライブラリ（`clients/python`）、`rpi-sensor-lib`側の全7センサークラスの二重モード化（`MIGRATION_PLAN.md`移行順序5/5）まで実装・実機検証済み（`VERIFICATION_LOG.md`参照）。実センサーが物理的に未接続のため実データでの検証は未実施。次は、センサー再接続後の実データ検証と`MIGRATION_PLAN.md` §6の並行稼働・カナリア検証。本ファイルは、このプロジェクトの議論だけを別セッションに引き継ぐための独立メモ（week09全体の引き継ぎとは別スコープ）。作業日: 2026-07-12〜13。
+`pi4gpio`は設計フェーズを終え、`FEATURE_PRIORITY.md`のTier 1（GPIO・I2C・SPI・UART基本読み書き）とTier 2（GPIOエッジ検出/通知）、Pythonクライアントライブラリ（`clients/python`）まで実装・実機検証済み（`VERIFICATION_LOG.md`参照）。2026-07-30にはPi4gpio 0.1.2、Pythonクライアント0.1.1、rpi-sensor-lib 0.2.4を用いた実センサー10項目の24時間17分連続試験に合格した。本ファイルの後続節には2026-07-12〜13時点の設計判断を履歴として残しており、現行状態は`README.md`と`VERIFICATION_LOG.md`を正本とする。
 
 ## 1. プロジェクトの位置づけ
 
 - **名称**: `pi4gpio`（決定済み）。pigpio・lgpioの命名系譜に連なる形で、かつ「Raspberry Pi 4専用」であることを名前自体に刻んだ
 - **目的**: Raspberry Pi 4向けに、pigpioの機能を引き継ぐ独自のGPIO/SPI/I2C/UART共有アクセス・デーモンを自作する
 - **`rpi-hw-lock`との関係**: `rpi-hw-lock`（PyPI公開済み・Trusted Publishing化済み、`C:\Users\Kazuki\rpi-hw-lock\`）は、**`pi4gpio`が完成した時点で退役予定**。それ以外のpigpioの機能は`pi4gpio`が引き継ぐ
-- **`rpi-sensor-lib`との関係**: 現在`spidev`/`smbus2`/`RPi.bme280`/`lgpio`を直接叩いている`rpi-sensor-lib`（`C:\Users\Kazuki\github-ripo\`）は、将来`pi4gpio`デーモンに喋りに行くクライアントへ全面書き換えが必要。移行計画は`MIGRATION_PLAN.md`で決定済み、実装（`rpi-sensor-lib`側の二重モード化）は未着手
+- **`rpi-sensor-lib`との関係**: `rpi-sensor-lib`（`C:\Users\kazuki\workspace\rpi-sensor-lib\`）は`direct|pi4gpio`の二重モード化を完了し、Week09 Ver3本番をPi4gpioバックエンドへ移行済み。Pi4gpio 0.1.2、Pythonクライアント0.1.1、rpi-sensor-lib 0.2.4の組み合わせで24時間17分の連続試験に合格した。directモードは当面、明示的な切り戻し経路として保持する
 
 ## 2. なぜpigpioをそのまま使わないか
 

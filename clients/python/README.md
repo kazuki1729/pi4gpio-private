@@ -17,6 +17,13 @@ with Pi4gpioClient() as client:
 
     client.uart_write(port=0, baud_rate=9600, data=b"\xff\x01\x86\x00\x00\x00\x00\x00\x79")
     response = client.uart_read(port=0, baud_rate=9600, length=9)
+
+    # 高速ポーリングの終了待ちは対象信号に合わせて指定可能。
+    edges = client.gpio_watch_edges_polled(
+        pin=17,
+        budget_ms=20,
+        idle_timeout_us=2_000,
+    )
 ```
 
 BME280のキャリブレーション計算・DHT22のビット列デコード等、センサー固有のロジックはこのライブラリの範囲外。pi4gpiodは汎用バスプリミティブ（GPIO/I2C/SPI/UARTの生の読み書き）のみを提供する設計で、センサー固有の解釈は呼び出し側に残る（詳細は[SESSION_HANDOFF.md](https://github.com/kazuki1729/pi4gpio/blob/main/SESSION_HANDOFF.md)参照）。
@@ -42,6 +49,10 @@ except Pi4gpioConnectionError as exc:
 
 `auto_reconnect=False`で自動再接続を無効化できる。デーモン再起動後は接続単位の
 ロックが失われるが、次の操作時に新しい接続で対象バスを再取得する。
+
+デーモンは異なるバス種別の操作、1MiBを超える単一転送、60秒を超える単一待機などを
+ロック取得前に拒否する。これらは事故時の資源占有を有界にする安全上限であり、
+センサー固有の制限ではない。
 
 ## 開発中のローカルインストール
 
