@@ -1,6 +1,6 @@
 # pi4gpio-client
 
-[pi4gpio](https://github.com/kazuki1729/pi4gpio)デーモン（`pi4gpiod`）へのUnixソケット経由Pythonクライアントライブラリ。
+[pi4gpio](https://github.com/ours-labs/pi4gpio)デーモン（`pi4gpiod`）へのUnixソケット経由Pythonクライアントライブラリ。
 
 ## 使い方
 
@@ -26,7 +26,7 @@ with Pi4gpioClient() as client:
     )
 ```
 
-BME280のキャリブレーション計算・DHT22のビット列デコード等、センサー固有のロジックはこのライブラリの範囲外。pi4gpiodは汎用バスプリミティブ（GPIO/I2C/SPI/UARTの生の読み書き）のみを提供する設計で、センサー固有の解釈は呼び出し側に残る（詳細は[SESSION_HANDOFF.md](https://github.com/kazuki1729/pi4gpio/blob/main/SESSION_HANDOFF.md)参照）。
+BME280のキャリブレーション計算・DHT22のビット列デコード等、センサー固有のロジックはこのライブラリの範囲外。pi4gpiodは汎用バスプリミティブ（GPIO/I2C/SPI/UARTの生の読み書き）のみを提供する設計で、センサー固有の解釈は呼び出し側に残る（詳細は[SESSION_HANDOFF.md](https://github.com/ours-labs/pi4gpio/blob/main/SESSION_HANDOFF.md)参照）。
 
 ## デーモン再起動からの復旧
 

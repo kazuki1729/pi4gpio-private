@@ -9,4 +9,4 @@ members = [
 version = "0.1.2"
 edition = "2021"
 license = "MIT"
-repository = "https://github.com/kazuki1729/pi4gpio"
+repository = "https://github.com/ours-labs/pi4gpio"
