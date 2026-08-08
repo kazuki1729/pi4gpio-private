@@ -1,4 +1,4 @@
-"""pi4gpiodへのPythonクライアントライブラリ。"""
+"""Python client for the local pi4gpiod Unix-socket API."""
 
 from .client import (
     DEFAULT_SOCKET_PATH,
@@ -7,7 +7,7 @@ from .client import (
     Pi4gpioError,
 )
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 __all__ = [
     "Pi4gpioClient",
     "Pi4gpioError",

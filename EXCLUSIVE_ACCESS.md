@@ -1,57 +1,33 @@
-# directアクセス競合の解消方針
+# Enforcing exclusive hardware access
 
-## 制約
+Pi4gpio arbitrates only clients that connect through `pi4gpiod`. It cannot prevent another process from opening `/dev/gpiochip*`, `/dev/i2c-*`, `/dev/spidev*`, or a UART directly.
 
-pi4gpiodの`LockTable`が仲裁できるのは、Unixソケット経由のクライアントだけで
-ある。rootまたはGPIO/I2C/SPI/dialout権限を持つ別プロセスが`/dev`を直接開く
-ことを、daemon内部のロックだけで防ぐことはできない。
+## Current Week09 policy
 
-## 現行direct本番での手動診断
+Week09 Ver3 uses the Pi4gpio backend. Its systemd drop-in hides physical GPIO, I2C, SPI, and UART devices from the client process, so only `pi4gpiod` can own them. Direct mode remains available only as a deliberate rollback path.
 
-常駐カナリアは既存のweek09監視と重複するため実機から撤去した。保守作業で
-`canary-compare.service`を一時的に使う場合は、完全受動型としてセンサー
-ハードウェアを一切開かない。
-値は`journalctl`の本番ログから取得し、pi4gpiodにはハードウェア操作にならない
-不正な空JSONだけを送って応答経路を確認する。さらに以下をunitへ設定する。
+Before enabling a Pi4gpio client in production:
 
-```ini
-PrivateDevices=true
-DevicePolicy=closed
-NoNewPrivileges=true
-ProtectKernelTunables=true
-ProtectKernelModules=true
-ProtectControlGroups=true
-```
+1. Stop or isolate every process that can access the same hardware directly.
+2. Confirm device ownership with `fuser` or equivalent read-only inspection.
+3. Apply `PrivateDevices=yes` and `DevicePolicy=closed` to the client service.
+4. Allow only the Pi4gpio Unix socket required by the client.
+5. Verify that the client has no physical-device file descriptors after startup.
 
-このため、将来コードへセンサーアクセスが誤って再導入されても、カナリアの
-プロセス名前空間から物理デバイスは見えない。
+The example drop-in is `systemd/sensor-tiered-client-pi4gpio-exclusive.conf`.
 
-診断中は本番サービスのactive状態を毎回即時確認する。week09の標準出力はjournaldへ
-約260秒間隔でまとめて反映されるため、payload時刻が360秒を超えて古い場合に
-`production_reference_stale`として失敗記録する。診断終了後はserviceを停止し、
-一時CSVを移行判断の恒久データとして扱わない。
+## Rollback to direct access
 
-## week09をpi4gpioへ移行した後
+Rollback is manual. Do not implement automatic fallback from Pi4gpio to direct access because an in-flight operation may otherwise be executed twice or overlap a still-running daemon.
 
-`systemd/sensor-tiered-client-pi4gpio-exclusive.conf`を
-`/etc/systemd/system/sensor-tiered-client.service.d/pi4gpio-exclusive.conf`へ配置する。
-このdrop-inは次を同時に行う。
+1. Stop the Pi4gpio-backed client.
+2. Confirm that the client's connection has closed and the daemon released its cached hardware handles.
+3. Confirm that no process holds the target devices.
+4. Disable the exclusive Pi4gpio drop-in.
+5. Start the direct-mode client and verify that it is the sole hardware owner.
 
-1. `RPI_SENSOR_BACKEND=pi4gpio`を明示する
-2. Pythonクライアントのパスを指定する
-3. week09サービスのcgroupからGPIO/I2C/SPI/UARTデバイスを隠す
-4. sysfs／カーネルモジュール／cgroup経由の迂回も読み取り専用化する
-5. Unixソケット経由のアクセスだけを残す
+Historical releases once required restarting the daemon to release cached I2C, SPI, and UART descriptors. That defect was fixed and hardware-verified before production migration, but ownership must still be checked during rollback.
 
-direct運用中にこのdrop-inを適用してはならない。移行は保守時間帯にバックアップ、
-Pi4gpio接続確認、サービス再起動、全センサー確認、切り戻し確認の順で行う。
+## Scope
 
-## 共有Pi全体を制限しない理由
-
-このPiではTracker等の別プロジェクトもハードウェアを使用する。udevルール変更や
-`pi`ユーザーのgpio/i2c/spi/dialoutグループ削除は、それらを同時に停止させるため
-現段階では採用しない。systemdのサービス単位制限ならweek09とカナリアだけを
-強制でき、他プロジェクトへ影響しない。
-
-rootプロセスはsystemd制限の外からデバイスへアクセスできるため、ホスト管理者まで
-含む防御ではない。サポート対象は、管理された非rootサービス間の競合防止である。
+Changing shared udev permissions is intentionally avoided because it can affect unrelated projects on the same Raspberry Pi. Prefer per-service systemd restrictions and explicit verification.

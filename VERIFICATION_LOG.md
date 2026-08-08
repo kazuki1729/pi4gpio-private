@@ -1,6 +1,8 @@
-# 実機検証ログ（Verification Log）
+# Hardware verification log
 
-実機（Raspberry Pi 4、`kazuki1729.local`）でのpi4gpio雛形の動作確認記録。今後も実機に触れる際はこの形式で記録する（事前確認の手順自体は継続ルール化済み）。
+> Historical evidence: this chronological log preserves the original Japanese test records. It is not the current policy document. Use `README.md`, `docs/DECISIONS.md`, and `MIGRATION_PLAN.md` for the current state and operating rules. The latest acceptance result in this file is the Week09 Ver3 24-hour 17-minute production run completed on 2026-07-30.
+
+The entries below record Raspberry Pi 4 hardware validation. Preserve their dates, measurements, and outcomes when adding newer evidence.
 
 ## 2026-07-12: 雛形の初回起動確認
 
@@ -123,7 +125,7 @@ Tier 1のSPI基本転送が実機で正しく動作することを確認した�
 `O_NOCTTY`でオープンし（長時間稼働するデーモンがシリアル回線を制御端末として持たないように）、`tcgetattr`/`tcsetattr`でraw mode・8N1に設定する。ワイヤープロトコルはI2C用に作った`ReadBytes`/`WriteBytes`をそのまま流用した——`mh_x19c_co2.py`の「書き込み→sleep→読み取り」というパターンはI2Cのレジスタポインタ読み取りのような結合トランザクションを必要とせず、コネクション単位で保持されるロックが既に他クライアントの割り込みを防いでいるため。
 
 ### 事前確認と、I2C/SPIとの違い
-本番サービスのPID・`/dev/ttyS0`保持状況に変化なしを確認した上で着手。ただしUARTはI2C/SPIと異なり、`termios`設定（ボーレート等）が**プロセス単位ではなくデバイス単位で共有される状態**であり、カーネルがトランザクション単位で排他してくれる保証がない。本番プロセスと同時に触るとMH-Z19Cとのコマンド/レスポンスが混線するリスクが実際にあるため、automated execution environment自動モードの安全機構が`systemctl stop`の単独実行を一度拒否した。ユーザーに状況を説明し確認を取った上で、**`rpi-hw-lock`の`exclusive_hardware_access()`**を使って本番サービスを一時停止し、その区間内で検証を行う方式に切り替えた。
+本番サービスのPID・`/dev/ttyS0`保持状況に変化なしを確認した上で着手。ただしUARTはI2C/SPIと異なり、`termios`設定（ボーレート等）が**プロセス単位ではなくデバイス単位で共有される状態**であり、カーネルがトランザクション単位で排他してくれる保証がない。本番プロセスと同時に触るとMH-Z19Cとのコマンド/レスポンスが混線するリスクが実際にあるため、自動実行環境の安全機構が`systemctl stop`の単独実行を一度拒否した。ユーザーに状況を説明し確認を取った上で、**`rpi-hw-lock`の`exclusive_hardware_access()`**を使って本番サービスを一時停止し、その区間内で検証を行う方式に切り替えた。
 
 ### 実機での発見: read()の無期限ブロック
 初回実行時、`termios`を`VMIN=1・VTIME=0`（純粋なブロッキング、最低1バイト来るまで無期限に待つ）で設定していたところ、センサー未接続でデータが一切来ず、`uart_smoke_test`プロセスが応答しないままハングした。Python側の`subprocess.run(timeout=5)`がタイムアウトで例外を送出し、スクリプト全体が異常終了。
@@ -201,7 +203,7 @@ Tier 2のGPIOエッジ検出/通知が実機で正しく動作することを確
 `rpi-sensor-lib`の二重モード化に着手した直後、`tactile_button.py`が`lgpio.SET_PULL_UP`を使っており、当時`PullMode::None`固定だったワイヤープロトコルの`Read`操作では表現できないことが判明した。`Operation::Read`を`Read`（unit variant）から`Read { pull: PullWire }`（`#[serde(default)]`でNoneがデフォルト）に変更し、`pi4gpio_client.gpio_read()`にも`pull`引数を追加。実機でGPIO17に対し`pull="up"`→High、`pull="down"`→Lowを確認（Tier 1のGPIO検証時と同じ電気的挙動と整合）。本番サービスへの影響なし。
 
 ### `tactile_button.py`の二重モード化
-`rpi-sensor-lib`（`C:\Users\Kazuki\github-ripo\`）に`_pi4gpio_backend.py`（`RPI_SENSOR_BACKEND`環境変数での切り替え、プロセス内で1つの`Pi4gpioClient`接続を共有する設計）を追加し、`tactile_button.py`を二重モード化した。`pi4gpio_client`は明示的にオプトインした場合のみ遅延importする（`direct`のみの利用者に不要な依存を強制しないため）。
+`rpi-sensor-lib`の作業ツリーに`_pi4gpio_backend.py`（`RPI_SENSOR_BACKEND`環境変数での切り替え、プロセス内で1つの`Pi4gpioClient`接続を共有する設計）を追加し、`tactile_button.py`を二重モード化した。`pi4gpio_client`は明示的にオプトインした場合のみ遅延importする（`direct`のみの利用者に不要な依存を強制しないため）。
 
 検証は、本番venv（`sensor-tiered-store/.venv`、`lgpio`等が既にインストール済み）をそのまま使い、`sys.path`操作でこのvenvの`rpi_sensors`本体だけをローカル修正版に差し替える方式で行った（`pip install`で本番venvを変更しない）。本番の`sensor-tiered-client.service`が実際に使っているGPIO6/26とは別に、Tier 1検証以来使ってきたGPIO17を対象にした。
 

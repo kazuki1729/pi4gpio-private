@@ -2,21 +2,20 @@
 
 ## 0.1.2 - 2026-07-29
 
-- 稼働中daemonのUnixソケットを第2daemonが削除できないようにした
-- 接続可能な既存ソケットと通常ファイルは保持して起動を拒否し、接続不能な
-  stale socketだけを安全に除去する
+- Prevented a second daemon from deleting the Unix socket of a running daemon.
+- Preserved connectable sockets and regular files and refused startup.
+- Removed only confirmed stale sockets.
 
 ## 0.1.1 - 2026-07-28
 
-- 高速GPIOポーリングの無変化終了時間を`idle_timeout_us`として指定可能にした
-  （省略時は0.1.0互換の300µs）
-- 対象信号の最短パルス幅に応じて任意指定できる`glitch_filter_us`を追加した
-- バス種別と操作の不一致をロック取得前に拒否するようにした
-- 単一転送、エッジ数、待機時間へ安全上限を設け、過大要求による資源占有を防止した
-- Pythonクライアントを0.1.1へ更新した
+- Added configurable `idle_timeout_us` for high-speed GPIO polling. The default remains the 0.1.0-compatible 300 microseconds.
+- Added `glitch_filter_us` so callers can select a filter appropriate for the signal's minimum pulse width.
+- Rejected bus/operation mismatches before acquiring a lock.
+- Added safety limits for transfers, edge counts, and wait times.
+- Updated the Python client to 0.1.1.
 
 ## 0.1.0
 
-- GPIO、I2C、SPI、UARTの基本操作とGPIOエッジ監視
-- Unixソケットクライアント単位の排他と切断時自動解放
-- Pythonクライアントの再接続と処理中要求の非再送
+- Added basic GPIO, I2C, SPI, and UART operations and GPIO edge monitoring.
+- Added per-Unix-socket-client resource ownership and automatic cleanup on disconnect.
+- Added Python-client reconnection without replaying an in-flight request.

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "pi4gpio-client"
 version = "0.1.1"
-description = "pi4gpiodへのUnixソケット経由Pythonクライアントライブラリ"
+description = "Python client for the local pi4gpiod Unix-socket API"
 authors = [{name = "Kazuki Kumahata"}]
 readme = "README.md"
 license = "MIT"

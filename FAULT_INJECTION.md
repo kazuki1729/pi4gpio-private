@@ -1,45 +1,34 @@
-# 障害注入テスト
+# Fault-injection testing
 
-## 自動テスト（ハードウェア・systemd不要）
+## Automated tests
 
-模擬ソケットを使い、要求受信後・応答前にデーモン相当側を切断する。次を検査する。
+The client tests use a mock socket that disconnects after receiving a request but before returning a response. They verify that the client:
 
-- 壊れた接続を破棄して再接続する
-- デーモンの復帰が遅れた場合も設定回数内で再試行する
-- 実行済みか判別できない処理中要求を新接続へ自動再送しない
-- 再接続後の次の通常要求が成功する
-- 接続試行が上限で停止し、型付き例外を返す
+- discards the broken connection and reconnects;
+- retries connection attempts only within configured bounds;
+- never replays an in-flight request whose execution status is unknown;
+- completes the next normal request after reconnection; and
+- raises a typed exception when attempts are exhausted.
 
 ```bash
-python -m unittest discover -s clients/python/tests -v
-python -m unittest discover -s scripts/tests -v
+python3 -m unittest discover -s clients/python/tests -v
+python3 -m unittest discover -s scripts/tests -v
 ```
 
-この検査はGitHub ActionsのPython 3.9／3.12でも毎回実行する。
+## Raspberry Pi systemd test
 
-## 実機systemd試験
+`scripts/fault_injection_systemd.py` is dry-run by default. It refuses execution while protected production or comparison services are active, does not stop or reconfigure other services, sends no hardware operation, and validates recovery using a deliberately invalid empty JSON request.
 
-`scripts/fault_injection_systemd.py`は次の安全制約を持つ。
-
-- 既定はdry-runで、プロセスを停止しない
-- `sensor-tiered-client.service`または`canary-compare.service`がactiveなら、実行モードを拒否する
-- 他サービスの停止・再起動・設定変更を行わない
-- ハードウェア操作を送らず、不正な空JSONに対するプロトコルエラー応答だけを確認する
-- `MainPID`の変更、`NRestarts`の増加、Unixソケットの再生成、応答復旧をすべて合格条件にする
-
-まず読み取り専用確認を行う。
+Start with the read-only check:
 
 ```bash
 python3 scripts/fault_injection_systemd.py
 ```
 
-出力の`would_execute`が`false`なら、保護対象サービスが動いている。week09稼働中に
-試験を続行してはならない。保守時間帯に管理者が別途サービス停止と影響確認を行い、
-保護対象がすべてinactiveになった後だけ次を実行する。
+If `would_execute` is `false`, do not continue. An operator must separately schedule a maintenance window, stop the affected services, and verify the impact. Only after every protected service is inactive may the operator run:
 
 ```bash
 sudo python3 scripts/fault_injection_systemd.py --execute
 ```
 
-このツールは意図的にweek09を停止しない。実機試験後のweek09起動・センサー値・
-未送信データ再送の確認も、既存の運用手順に従って人が実施する。
+Pass criteria include a changed daemon PID, an increased restart counter, recreation of the Unix socket, and a successful protocol response after recovery. The script intentionally does not restart Week09; production recovery and queued-data checks remain separate operator actions.
