@@ -29,3 +29,9 @@
 
 公開側とPrivate側でrefとtreeが一致し、別folderへのcloneと`git fsck --full`が成功しました。
 この保存点により、公開treeを整理しても旧code・開発履歴・検証資料を復元できます。
+
+## 2026-08-12公開正本再構築
+
+利用者は、旧公開履歴と`v0.1.2` source archiveに残る個人環境情報を除去するため、
+`ours-labs/pi4gpio`の削除・同名再作成を承認しました。削除前状態、Private保存、
+rollback条件、再構築設定は`docs-private/PUBLIC_REBUILD_20260812.md`を正本とします。
