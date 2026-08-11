@@ -19,6 +19,23 @@
 use crate::lock::BusId;
 use serde::{Deserialize, Serialize};
 
+pub const NATIVE_PROTOCOL_V1: u16 = 1;
+pub const SUPPORTED_PROTOCOL_VERSIONS: &[u16] = &[NATIVE_PROTOCOL_V1];
+pub const CAPABILITIES: &[&str] = &[
+    "protocol.capabilities",
+    "gpio.read",
+    "gpio.write",
+    "gpio.watch_edges",
+    "gpio.watch_edges_polled",
+    "i2c.read",
+    "i2c.write",
+    "i2c.write_read",
+    "spi.transfer",
+    "uart.read",
+    "uart.write",
+    "resource.release",
+];
+
 pub const DEFAULT_POLL_IDLE_TIMEOUT_US: u64 = 300;
 const MAX_TRANSFER_BYTES: usize = 1_048_576;
 const MAX_EDGE_EVENTS: usize = 1_000_000;
@@ -29,9 +46,14 @@ fn default_poll_idle_timeout_us() -> u64 {
     DEFAULT_POLL_IDLE_TIMEOUT_US
 }
 
+fn default_protocol_versions() -> Vec<u16> {
+    vec![NATIVE_PROTOCOL_V1]
+}
+
 #[derive(Debug, Deserialize)]
 pub struct Request {
-    pub bus: BusRef,
+    #[serde(default)]
+    pub bus: Option<BusRef>,
     pub op: Operation,
 }
 
@@ -84,6 +106,14 @@ pub enum PullWire {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Operation {
+    /// Read-only protocol negotiation. This operation is bus-free and never
+    /// acquires a hardware resource lock.
+    Hello {
+        #[serde(default = "default_protocol_versions")]
+        protocol_versions: Vec<u16>,
+        #[serde(default)]
+        requested_capabilities: Vec<String>,
+    },
     // GPIO用: 1ビット単位。`pull`省略時はNone（フィールドを省略できる
     // クライアントとの互換のため`#[serde(default)]`）。
     Read {
@@ -146,18 +176,19 @@ impl Request {
     /// ハードウェアを確保する前に、操作種別と資源消費量を検証する。
     pub fn validate(&self) -> Result<(), String> {
         let compatible = matches!(
-            (&self.bus, &self.op),
-            (_, Operation::Release)
-                | (BusRef::Gpio { .. }, Operation::Read { .. })
-                | (BusRef::Gpio { .. }, Operation::Write { .. })
-                | (BusRef::Gpio { .. }, Operation::WatchEdges { .. })
-                | (BusRef::Gpio { .. }, Operation::WatchEdgesPolled { .. })
-                | (BusRef::I2c { .. }, Operation::ReadBytes { .. })
-                | (BusRef::I2c { .. }, Operation::WriteBytes { .. })
-                | (BusRef::I2c { .. }, Operation::WriteReadBytes { .. })
-                | (BusRef::Spi { .. }, Operation::Transfer { .. })
-                | (BusRef::Uart { .. }, Operation::ReadBytes { .. })
-                | (BusRef::Uart { .. }, Operation::WriteBytes { .. })
+            (self.bus.as_ref(), &self.op),
+            (None, Operation::Hello { .. })
+                | (Some(_), Operation::Release)
+                | (Some(BusRef::Gpio { .. }), Operation::Read { .. })
+                | (Some(BusRef::Gpio { .. }), Operation::Write { .. })
+                | (Some(BusRef::Gpio { .. }), Operation::WatchEdges { .. })
+                | (Some(BusRef::Gpio { .. }), Operation::WatchEdgesPolled { .. })
+                | (Some(BusRef::I2c { .. }), Operation::ReadBytes { .. })
+                | (Some(BusRef::I2c { .. }), Operation::WriteBytes { .. })
+                | (Some(BusRef::I2c { .. }), Operation::WriteReadBytes { .. })
+                | (Some(BusRef::Spi { .. }), Operation::Transfer { .. })
+                | (Some(BusRef::Uart { .. }), Operation::ReadBytes { .. })
+                | (Some(BusRef::Uart { .. }), Operation::WriteBytes { .. })
         );
         if !compatible {
             return Err("指定バスではこの操作を使用できません".to_string());
@@ -183,6 +214,18 @@ impl Request {
         };
 
         match &self.op {
+            Operation::Hello {
+                protocol_versions,
+                requested_capabilities,
+            } => {
+                if protocol_versions.is_empty() || protocol_versions.len() > 16 {
+                    return Err("protocol_versions must contain 1..=16 entries".to_string());
+                }
+                if requested_capabilities.len() > 256 {
+                    return Err("requested_capabilities exceeds 256 entries".to_string());
+                }
+                Ok(())
+            }
             Operation::ReadBytes { length } => validate_length("length", *length),
             Operation::WriteBytes { data } | Operation::Transfer { data } => {
                 validate_length("data長", data.len())
@@ -254,6 +297,26 @@ pub struct Response {
     /// `WatchEdges`の結果。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub edges: Option<Vec<EdgeEventWire>>,
+    /// Present only for the bus-free `hello` operation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<ProtocolInfo>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ProtocolInfo {
+    pub selected_version: Option<u16>,
+    pub supported_versions: &'static [u16],
+    pub available_capabilities: &'static [&'static str],
+    pub enabled_capabilities: Vec<&'static str>,
+    pub unavailable_capabilities: Vec<String>,
+    pub clock: ClockInfo,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ClockInfo {
+    pub source: &'static str,
+    pub unit: &'static str,
+    pub epoch: &'static str,
 }
 
 #[derive(Debug, Serialize)]
@@ -270,6 +333,7 @@ impl Response {
             value: None,
             bytes: None,
             edges: None,
+            protocol: None,
         }
     }
 
@@ -280,6 +344,7 @@ impl Response {
             value: Some(value),
             bytes: None,
             edges: None,
+            protocol: None,
         }
     }
 
@@ -290,6 +355,7 @@ impl Response {
             value: None,
             bytes: Some(data),
             edges: None,
+            protocol: None,
         }
     }
 
@@ -300,6 +366,7 @@ impl Response {
             value: None,
             bytes: None,
             edges: Some(events),
+            protocol: None,
         }
     }
 
@@ -310,6 +377,7 @@ impl Response {
             value: None,
             bytes: None,
             edges: None,
+            protocol: None,
         }
     }
 
@@ -320,6 +388,7 @@ impl Response {
             value: None,
             bytes: None,
             edges: None,
+            protocol: None,
         }
     }
 
@@ -330,6 +399,55 @@ impl Response {
             value: None,
             bytes: None,
             edges: None,
+            protocol: None,
+        }
+    }
+
+    pub fn hello(protocol_versions: &[u16], requested_capabilities: &[String]) -> Self {
+        let selected_version = protocol_versions
+            .iter()
+            .filter(|version| SUPPORTED_PROTOCOL_VERSIONS.contains(version))
+            .max()
+            .copied();
+        let enabled_capabilities = if requested_capabilities.is_empty() {
+            CAPABILITIES.to_vec()
+        } else {
+            CAPABILITIES
+                .iter()
+                .copied()
+                .filter(|capability| {
+                    requested_capabilities
+                        .iter()
+                        .any(|requested| requested == capability)
+                })
+                .collect()
+        };
+        let unavailable_capabilities = requested_capabilities
+            .iter()
+            .filter(|requested| !CAPABILITIES.contains(&requested.as_str()))
+            .cloned()
+            .collect();
+
+        Self {
+            ok: selected_version.is_some(),
+            error: selected_version
+                .is_none()
+                .then(|| "unsupported_protocol_version".to_string()),
+            value: None,
+            bytes: None,
+            edges: None,
+            protocol: Some(ProtocolInfo {
+                selected_version,
+                supported_versions: SUPPORTED_PROTOCOL_VERSIONS,
+                available_capabilities: CAPABILITIES,
+                enabled_capabilities,
+                unavailable_capabilities,
+                clock: ClockInfo {
+                    source: "CLOCK_MONOTONIC",
+                    unit: "nanoseconds",
+                    epoch: "unspecified_per_boot",
+                },
+            }),
         }
     }
 }
@@ -340,6 +458,43 @@ mod tests {
 
     fn request(json: &str) -> Request {
         serde_json::from_str(json).expect("request fixture must parse")
+    }
+
+    #[test]
+    fn hello_is_bus_free_and_negotiates_capabilities() {
+        let parsed = request(
+            r#"{"op":{"hello":{"protocol_versions":[1,2],"requested_capabilities":["gpio.read","wave.start"]}}}"#,
+        );
+        assert!(parsed.bus.is_none());
+        assert!(parsed.validate().is_ok());
+
+        let Operation::Hello {
+            protocol_versions,
+            requested_capabilities,
+        } = parsed.op
+        else {
+            panic!("wrong operation");
+        };
+        let encoded = serde_json::to_value(Response::hello(
+            &protocol_versions,
+            &requested_capabilities,
+        ))
+        .unwrap();
+        assert_eq!(encoded["protocol"]["selected_version"], 1);
+        assert_eq!(encoded["protocol"]["enabled_capabilities"][0], "gpio.read");
+        assert_eq!(encoded["protocol"]["unavailable_capabilities"][0], "wave.start");
+    }
+
+    #[test]
+    fn legacy_v1_request_shape_is_unchanged() {
+        let parsed = request(
+            r#"{"bus":{"type":"gpio","pin":17},"op":{"read":{"pull":"none"}}}"#,
+        );
+        assert!(matches!(
+            parsed.bus.as_ref(),
+            Some(BusRef::Gpio { pin: 17 })
+        ));
+        assert!(parsed.validate().is_ok());
     }
 
     #[test]

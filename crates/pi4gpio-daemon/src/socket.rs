@@ -239,7 +239,20 @@ fn dispatch(
     if let Err(error) = request.validate() {
         return Response::malformed(&error);
     }
-    let bus: BusId = (&request.bus).into();
+
+    if let Operation::Hello {
+        protocol_versions,
+        requested_capabilities,
+    } = &request.op
+    {
+        return Response::hello(protocol_versions, requested_capabilities);
+    }
+
+    let bus_ref = request
+        .bus
+        .as_ref()
+        .expect("validated hardware request must contain bus");
+    let bus: BusId = bus_ref.into();
 
     if matches!(request.op, Operation::Release) {
         release_owned_bus(
@@ -261,7 +274,7 @@ fn dispatch(
         }
     }
 
-    match &request.bus {
+    match bus_ref {
         BusRef::Gpio { pin } => handle_gpio(*pin, &request.op, &peripherals.gpio),
         BusRef::I2c { bus, addr } => handle_i2c(*bus, *addr, &request.op, &peripherals.handles.i2c),
         BusRef::Spi { bus, chip_select } => {
@@ -352,7 +365,8 @@ fn handle_gpio(pin: u32, op: &Operation, gpio: &Mutex<GpioChip>) -> Response {
         Operation::ReadBytes { .. }
         | Operation::WriteBytes { .. }
         | Operation::WriteReadBytes { .. }
-        | Operation::Transfer { .. } => Response::malformed("gpioバスにはバイト列操作は使えません"),
+        | Operation::Transfer { .. }
+        | Operation::Hello { .. } => Response::malformed("gpioバスにはこの操作は使えません"),
         Operation::Release => unreachable!("Releaseはdispatchの時点で処理済み"),
     }
 }
@@ -544,7 +558,8 @@ fn handle_i2c(bus_num: u8, addr: u8, op: &Operation, i2c: &Mutex<I2cBuses>) -> R
         | Operation::Write { .. }
         | Operation::Transfer { .. }
         | Operation::WatchEdges { .. }
-        | Operation::WatchEdgesPolled { .. } => {
+        | Operation::WatchEdgesPolled { .. }
+        | Operation::Hello { .. } => {
             Response::malformed("i2cバスにはこの操作は使えません")
         }
         Operation::Release => unreachable!("Releaseはdispatchの時点で処理済み"),
@@ -575,7 +590,8 @@ fn handle_spi(bus_num: u8, chip_select: u8, op: &Operation, spi: &Mutex<SpiDevic
         | Operation::WriteBytes { .. }
         | Operation::WriteReadBytes { .. }
         | Operation::WatchEdges { .. }
-        | Operation::WatchEdgesPolled { .. } => {
+        | Operation::WatchEdgesPolled { .. }
+        | Operation::Hello { .. } => {
             Response::malformed("spiバスにはこの操作は使えません")
         }
         Operation::Release => unreachable!("Releaseはdispatchの時点で処理済み"),
@@ -610,7 +626,8 @@ fn handle_uart(port: u8, baud_rate: u32, op: &Operation, uart: &Mutex<UartPorts>
         | Operation::WriteReadBytes { .. }
         | Operation::Transfer { .. }
         | Operation::WatchEdges { .. }
-        | Operation::WatchEdgesPolled { .. } => {
+        | Operation::WatchEdgesPolled { .. }
+        | Operation::Hello { .. } => {
             Response::malformed("uartバスにはこの操作は使えません")
         }
         Operation::Release => unreachable!("Releaseはdispatchの時点で処理済み"),

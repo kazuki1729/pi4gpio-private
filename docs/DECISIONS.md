@@ -70,3 +70,20 @@ clients must additionally receive:
 Exactly-once execution cannot be guaranteed across every network and process
 failure.  APIs must report an indeterminate outcome rather than silently
 replaying a mutation whose completion is unknown.
+
+## 2026-08-11: Start M0 without changing the deployed 30-day verification build
+
+Status: accepted
+
+M0 starts with a bus-free, read-only `hello` operation on the existing
+newline-delimited JSON transport. Existing version 1 hardware request and
+response shapes remain valid. Capability negotiation does not acquire a
+resource, and unsupported requested capabilities are reported explicitly.
+
+The deployed Raspberry Pi build remains unchanged while the 30-day operational
+verification is running. M0 changes are developed and tested on a separate
+branch and require a later deployment decision before they can reach that Pi.
+
+Version 1 timestamps are Linux `CLOCK_MONOTONIC` nanoseconds with a per-boot,
+unspecified epoch. A timestamp is not UTC and is not comparable across reboots
+without a separately recorded clock-correlation sample.

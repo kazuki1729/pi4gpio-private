@@ -170,7 +170,7 @@ class Pi4gpioClient:
 
     def _request(
         self,
-        bus: dict[str, Any],
+        bus: Optional[dict[str, Any]],
         op_name: str,
         op_args: Optional[dict[str, Any]] = None,
         min_response_timeout: Optional[float] = None,
@@ -194,9 +194,10 @@ class Pi4gpioClient:
             assert self._sock is not None and self._reader is not None
 
             op: Any = op_name if op_args is None else {op_name: op_args}
-            payload = (
-                json.dumps({"bus": bus, "op": op}, separators=(",", ":")) + "\n"
-            )
+            request: dict[str, Any] = {"op": op}
+            if bus is not None:
+                request["bus"] = bus
+            payload = json.dumps(request, separators=(",", ":")) + "\n"
 
             request_sock = self._sock
             original_timeout = request_sock.gettimeout()
@@ -240,6 +241,27 @@ class Pi4gpioClient:
             if not response.get("ok", False):
                 raise Pi4gpioError(response.get("error", "不明なエラー"))
             return response
+
+    def protocol_info(
+        self,
+        protocol_versions: tuple[int, ...] = (1,),
+        requested_capabilities: tuple[str, ...] = (),
+    ) -> dict[str, Any]:
+        """Negotiate a native protocol version and return daemon capabilities.
+
+        This read-only request is bus-free and does not acquire hardware
+        ownership. Existing v1 hardware request shapes are unchanged.
+        """
+        response = self._request(
+            None,
+            "hello",
+            {
+                "protocol_versions": list(protocol_versions),
+                "requested_capabilities": list(requested_capabilities),
+            },
+        )
+        protocol: dict[str, Any] = response["protocol"]
+        return protocol
 
     # --- GPIO ---
 
