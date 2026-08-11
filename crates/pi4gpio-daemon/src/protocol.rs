@@ -182,7 +182,10 @@ impl Request {
                 | (Some(BusRef::Gpio { .. }), Operation::Read { .. })
                 | (Some(BusRef::Gpio { .. }), Operation::Write { .. })
                 | (Some(BusRef::Gpio { .. }), Operation::WatchEdges { .. })
-                | (Some(BusRef::Gpio { .. }), Operation::WatchEdgesPolled { .. })
+                | (
+                    Some(BusRef::Gpio { .. }),
+                    Operation::WatchEdgesPolled { .. }
+                )
                 | (Some(BusRef::I2c { .. }), Operation::ReadBytes { .. })
                 | (Some(BusRef::I2c { .. }), Operation::WriteBytes { .. })
                 | (Some(BusRef::I2c { .. }), Operation::WriteReadBytes { .. })
@@ -475,21 +478,20 @@ mod tests {
         else {
             panic!("wrong operation");
         };
-        let encoded = serde_json::to_value(Response::hello(
-            &protocol_versions,
-            &requested_capabilities,
-        ))
-        .unwrap();
+        let encoded =
+            serde_json::to_value(Response::hello(&protocol_versions, &requested_capabilities))
+                .unwrap();
         assert_eq!(encoded["protocol"]["selected_version"], 1);
         assert_eq!(encoded["protocol"]["enabled_capabilities"][0], "gpio.read");
-        assert_eq!(encoded["protocol"]["unavailable_capabilities"][0], "wave.start");
+        assert_eq!(
+            encoded["protocol"]["unavailable_capabilities"][0],
+            "wave.start"
+        );
     }
 
     #[test]
     fn legacy_v1_request_shape_is_unchanged() {
-        let parsed = request(
-            r#"{"bus":{"type":"gpio","pin":17},"op":{"read":{"pull":"none"}}}"#,
-        );
+        let parsed = request(r#"{"bus":{"type":"gpio","pin":17},"op":{"read":{"pull":"none"}}}"#);
         assert!(matches!(
             parsed.bus.as_ref(),
             Some(BusRef::Gpio { pin: 17 })
