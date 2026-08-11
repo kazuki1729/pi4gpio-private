@@ -1,11 +1,7 @@
-"""`Pi4gpioClient`のソケットタイムアウトに関する回帰テスト。
+"""Regression tests for `Pi4gpioClient` socket timeout handling.
 
-実機検証（2026-07-13、VERIFICATION_LOG.md）で見つかったバグ: クライアント
-のソケットタイムアウト（デフォルト5秒）が、呼び出し側が`timeout_ms`/
-`budget_ms`をそれ以上に指定した`gpio_watch_edges`/`gpio_watch_edges_polled`
-と衝突し、daemonが応答するより先にクライアント側がタイムアウトして
-しまうことがあった。`socket.socketpair()`でdaemon側を模擬したモック
-サーバーを立て、実際のUnixソケットdaemon無しにこの挙動を検証する。
+The mock server uses `socket.socketpair()` to verify that long edge-watch
+operations can extend the response timeout without requiring a running daemon.
 """
 
 import json

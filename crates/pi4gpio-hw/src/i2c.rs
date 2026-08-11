@@ -8,11 +8,9 @@
 //! 排他制御を担うという価値提供（`LockTable`）はこの方式でも変わらず
 //! 成立する。pigpio本家もハードウェアI2Cでは同じくi2c-dev ioctlを使う。
 //!
-//! `rpi-sensor-lib`の`bme280_pressure.py`（`smbus2`＋`RPi.bme280`経由）が
-//! 主な移行対象（MIGRATION_PLAN.md 移行順序2番目）。`RPi.bme280`はレジスタ
-//! ポインタを書き込んだ直後、STOPを挟まずリピートスタートで読み取る
-//! 結合トランザクションを行うため、単純な`read`/`write`とは別に
-//! `write_read`を用意している。
+//! Register-oriented devices often require a combined transaction that writes
+//! a register pointer and reads without an intervening STOP, so `write_read` is
+//! provided separately from simple `read` and `write` operations.
 
 use crate::error::HwError;
 use std::fs::{File, OpenOptions};

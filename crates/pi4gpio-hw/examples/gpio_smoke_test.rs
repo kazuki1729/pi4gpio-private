@@ -1,5 +1,5 @@
 //! `pi4gpio-hw`のGPIO実装を実機で手動検証するためのサンプル。
-//! CIでは実行できない（実ハードウェアが必要、MIGRATION_PLAN.md §10）。
+//! CIでは実行できない（実ハードウェアが必要）。
 //!
 //! 使い方: cargo run --release --example gpio_smoke_test -- <pin>
 //! 対象ピンは他の何にも使われていない未接続ピンであること

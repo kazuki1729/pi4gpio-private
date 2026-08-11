@@ -4,8 +4,8 @@ After=network.target
 
 [Service]
 ExecStart=/usr/local/bin/pi4gpiod
-# piユーザーはgpio/i2c/spi/dialoutグループ全てに所属しており、
-# ハードウェアデバイスへのアクセスにroot権限は不要（最小権限の原則）。
+# Replace this example account if the target system uses a different service
+# identity. Grant only the device-group membership required by the deployment.
 User=pi
 Restart=on-failure
 RestartSec=2

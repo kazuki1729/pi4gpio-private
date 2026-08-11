@@ -6,8 +6,7 @@
 //! （`CLOCK_MONOTONIC`）付きのエッジイベントを受け取れるため、DHT22のような
 //! マイクロ秒単位のパルス幅判定にポーリングループより向いている。
 //! I2C/SPI/UARTで「カーネルドライバに委ねる」と判断したのと同じ理由で、
-//! pigpio本家のDMA直叩き方式が抱えていた複雑さ（SESSION_HANDOFF.md §2）を
-//! 引き継がずに済む。
+//! userspace DMA schedulingの複雑さをedge notification pathへ持ち込まずに済む。
 //!
 //! `/dev/gpiomem`（`gpio.rs`）と`/dev/gpiochipN`（このモジュール）は、
 //! カーネルのピン使用状況の把握という点で別経路である点に注意。`gpiomem`
@@ -16,9 +15,8 @@
 //! 衝突検知することはない。複数クライアント間の排他はpi4gpio-daemon側の
 //! `LockTable`が担う。
 //!
-//! 構造体レイアウトはこのPi（Debian 13 trixie、カーネル6.12）の
-//! `/usr/include/linux/gpio.h`から実測して転記した。SPIと同じく
-//! `const assert`でサイズのズレを検知する。
+//! 構造体レイアウトはLinux GPIO v2 uAPI headerに従い、`const assert`で
+//! sizeのずれを検知する。
 
 use crate::error::HwError;
 use crate::gpio::PullMode;
