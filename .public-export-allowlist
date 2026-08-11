@@ -1,0 +1,19 @@
+# Public export is deny-by-default. Review every listed path before promotion.
+.github/workflows/ci.yml
+.gitignore
+CHANGELOG.md
+Cargo.lock
+Cargo.toml
+EXCLUSIVE_ACCESS.md
+FAULT_INJECTION.md
+FEATURE_PRIORITY.md
+LICENSE
+NETWORK_POLICY.md
+PIGPIO_SUPERSET_ROADMAP.md
+README.md
+clients/python/
+crates/
+docs/DECISIONS.md
+protocol/
+rust-toolchain.toml
+systemd/pi4gpio.service
