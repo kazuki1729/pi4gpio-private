@@ -4,10 +4,7 @@
 //! 上で、通常のファイル読み書きとして扱う。GPIO/I2C/SPIと同じく、既存の
 //! カーネルドライバ（シリアルドライバ）に実際の信号生成・受信を委ねる。
 //!
-//! `rpi-sensor-lib`の`mh_x19c_co2.py`（`pyserial`経由）が主な移行対象
-//! （MIGRATION_PLAN.md 移行順序4番目）。9600bps・8bit・パリティ無し・
-//! ストップビット1（8N1）のみを使うシンプルな構成だったため、対応する
-//! ボーレートは標準的なものに限定している。
+//! 標準的なraw 8N1 deviceを対象とし、対応baud rateは明示的に限定する。
 
 use crate::error::HwError;
 use std::fs::{File, OpenOptions};
@@ -56,7 +53,7 @@ impl UartPort {
             !(libc::IXON | libc::IXOFF | libc::IXANY | libc::ICRNL | libc::INLCR | libc::IGNBRK);
         termios.c_oflag &= !libc::OPOST;
         termios.c_lflag &= !(libc::ICANON | libc::ECHO | libc::ECHOE | libc::ISIG | libc::IEXTEN);
-        // VMIN=0・VTIME=10（1.0秒）: `mh_x19c_co2.py`の`serial.Serial(timeout=1.0)`
+        // VMIN=0 and VTIME=10 (1.0 seconds): read() returns when data arrives
         // と同じ挙動に合わせる。VMIN=1・VTIME=0（純粋なブロッキング）だと、
         // センサー未接続でデータが一切来ない場合にread()が無期限にブロックし、
         // デーモンのワーカースレッドを止めてしまう（実機テストで発覚）。

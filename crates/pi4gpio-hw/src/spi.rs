@@ -4,17 +4,14 @@
 //! 実装する。全二重の`SPI_IOC_MESSAGE`ioctlで1回のCSアサーション内での
 //! 送受信を行う——Pythonの`spidev.SpiDev.xfer2()`と同じ挙動。
 //!
-//! `rpi-sensor-lib`のMCP3208系3用途（`grove_mcp3208_sensors.py`等、
-//! `spidev`経由）が主な移行対象（MIGRATION_PLAN.md 移行順序3番目）。
-//! それらは`xfer2([cmd1, cmd2, 0])`と`max_speed_hz = 1000000`のみを使う
-//! シンプルな使い方だったため、モード0固定・速度固定というスコープで
-//! 十分。将来モード/速度をリクエスト単位で変える必要が出たら拡張する。
+//! 現在はmode 0と固定default speedを提供する。request単位のmode・speed設定は
+//! protocolとownership contractを定義してから追加する。
 
 use crate::error::HwError;
 use std::fs::{File, OpenOptions};
 use std::os::unix::io::AsRawFd;
 
-/// `rpi-sensor-lib`のMCP3208系が使っている値に合わせる。
+/// Conservative default suitable for common low-speed ADC transactions.
 const DEFAULT_SPEED_HZ: u32 = 1_000_000;
 const DEFAULT_BITS_PER_WORD: u8 = 8;
 

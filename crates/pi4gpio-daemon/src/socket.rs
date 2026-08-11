@@ -171,7 +171,7 @@ async fn handle_client(stream: UnixStream, peripherals: Arc<Peripherals>) -> io:
     // 保持中のロックは必ず解放する。以前は`?`によるアーリーリターンで
     // このブロック自体がスキップされることがあり、通信エラーで切断した
     // クライアントのロックが解放されないまま残ってしまうバグがあった
-    // （実機検証で発見、VERIFICATION_LOG.md参照）。
+    // This also covers I/O-error exits so stale ownership cannot survive a disconnect.
     let buses: Vec<_> = held_buses.iter().copied().collect();
     for bus in buses {
         release_owned_bus(

@@ -1,7 +1,7 @@
 //! `pi4gpio-hw`のSPI実装を実機で手動検証するためのサンプル。
-//! CIでは実行できない（実ハードウェアが必要、MIGRATION_PLAN.md §10）。
+//! CIでは実行できない（実ハードウェアが必要）。
 //!
-//! MCP3208のチャンネル読み取りコマンド（`grove_mcp3208_sensors.py`と
+//! Sends an MCP3208 channel-read command (`[cmd1, cmd2, 0]`) and prints
 //! 同じ`[cmd1, cmd2, 0]`）を送り、受信バイト列を表示する。SPIはI2Cと
 //! 違いACK/NACKが無いため「応答がある/ない」で正誤判定はできない。
 //! センサー基盤が物理的に未接続の場合と、実際に正しく動いている場合を
@@ -32,7 +32,7 @@ fn main() -> ExitCode {
         }
     };
 
-    // MCP3208の単一チャンネル読み取りコマンド（grove_mcp3208_sensors.py同等）。
+    // MCP3208 single-channel read command.
     let cmd1 = 0x06 | (channel >> 2);
     let cmd2 = (channel & 3) << 6;
     let tx = [cmd1, cmd2, 0];

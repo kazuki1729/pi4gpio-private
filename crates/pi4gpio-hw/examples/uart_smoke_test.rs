@@ -1,10 +1,9 @@
 //! `pi4gpio-hw`のUART実装を実機で手動検証するためのサンプル。
-//! CIでは実行できない（実ハードウェアが必要、MIGRATION_PLAN.md §10）。
+//! CIでは実行できない（実ハードウェアが必要）。
 //!
-//! MH-Z19Cの読み取りコマンド（`mh_x19c_co2.py`と同一の9バイト）を送り、
-//! 9バイトの応答を待つ。呼び出し側（このPiでは`rpi-hw-lock`経由）で
-//! `sensor-tiered-client.service`を一時停止し、UARTの排他アクセスを
-//! 確保してから実行することを前提にしている——termios設定はプロセス単位
+//! Sends the 9-byte MH-Z19C read command and receives its response.
+//! 9バイトの応答を待つ。呼び出し側でUARTの排他アクセスを確保してから
+//! 実行することを前提にしている——termios設定はプロセス単位
 //! ではなくデバイス単位の共有状態のため、本番プロセスと同時に触ると
 //! コマンド/レスポンスが混線しうる（I2C/SPIとは異なりカーネルが
 //! トランザクション単位で守ってくれない）。
@@ -14,7 +13,7 @@
 use pi4gpio_hw::uart::UartPort;
 use std::process::ExitCode;
 
-/// mh_x19c_co2.pyと同一のCO2読み取りコマンド。
+/// MH-Z19C CO2 read command from the device protocol.
 const READ_CO2_COMMAND: [u8; 9] = [0xff, 0x01, 0x86, 0x00, 0x00, 0x00, 0x00, 0x00, 0x79];
 
 fn main() -> ExitCode {
@@ -38,7 +37,7 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
 
-    // MH-Z19Cの応答が届くまでmh_x19c_co2.py同様少し待つ。
+    // Allow the MH-Z19C time to produce a response.
     std::thread::sleep(std::time::Duration::from_millis(100));
 
     let mut buf = [0u8; 9];

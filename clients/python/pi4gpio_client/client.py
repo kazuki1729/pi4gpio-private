@@ -6,8 +6,7 @@ pi4gpioリポジトリの`crates/pi4gpio-daemon/src/protocol.rs`が正本。
 BME280のキャリブレーション計算・DHT22の40ビットデコードのようなセンサー
 固有のロジックはこのクライアントの責務ではない。pi4gpiodは汎用バス
 プリミティブ（GPIO/I2C/SPI/UARTの生の読み書き）のみを提供する設計で、
-センサー固有の解釈は呼び出し側（`rpi-sensor-lib`等）に残る
-（詳細はpi4gpioリポジトリのSESSION_HANDOFF.md参照）。
+センサー固有の解釈は呼び出し側に残る。
 
 `bus`（`BusRef`）と`op`（`Operation`）はserdeでのタグ付け方式が異なる点に
 注意。`BusRef`は`#[serde(tag = "type")]`で内部タグ付き
@@ -298,7 +297,7 @@ class Pi4gpioClient:
         """`gpio_watch_edges`（カーネルのGPIO v2エッジ割り込み、Tier 2）の
         代替。実機検証で、DHT22のような電圧遷移が緩やかなプロトコルでは
         割り込みが一部の遷移を取りこぼすことがあると判明したため
-        （2026-07-13、VERIFICATION_LOG.md）、`/dev/gpiomem`の生レベルを
+        場合があるため、`/dev/gpiomem`の生レベルを
         daemon側で高速busy-loopポーリングし、レベル変化をエッジとして
         記録する（Tier 1相当）。戻り値の形式は`gpio_watch_edges`と同一
         （``[{"timestamp_ns": int, "rising": bool}, ...]``）なので、
