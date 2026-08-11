@@ -35,3 +35,7 @@
 利用者は、旧公開履歴と`v0.1.2` source archiveに残る個人環境情報を除去するため、
 `ours-labs/pi4gpio`の削除・同名再作成を承認しました。削除前状態、Private保存、
 rollback条件、再構築設定は`docs-private/PUBLIC_REBUILD_20260812.md`を正本とします。
+
+再構築は完了しました。新しい公開repository IDは`1331105341`、最終mainは
+`7d0831a64553bcddbdc26cf11939fddc3611fefa`です。公開後CodeQL指摘はPrivate PR #5で先に修正・検証し、
+公開PR #1へ昇格しました。詳細な検証結果と旧履歴の退避先は上記再構築記録を参照してください。

@@ -113,7 +113,7 @@
       "rule_id": "private-to-public-promotion",
       "source": {
         "repository_id": "kazuki1729/pi4gpio-private",
-        "paths": [".public-export-allowlist", "PRIVATE_DEVELOPMENT.md", "docs-private/**", "CHANGELOG.md", "README.md", "crates/**", "clients/python/**", "protocol/**"]
+        "paths": [".public-export-allowlist", ".github/workflows/**", "PRIVATE_DEVELOPMENT.md", "docs-private/**", "CHANGELOG.md", "README.md", "crates/**", "clients/python/**", "protocol/**"]
       },
       "relation": "published_as",
       "triggers": ["public_release_approved", "allowlist_changed", "publication_boundary_changed", "release_candidate_changed"],
