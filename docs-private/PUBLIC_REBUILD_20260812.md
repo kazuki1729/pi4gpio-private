@@ -78,3 +78,36 @@
 削除後の再構築が途中で停止した場合は、新repositoryをPrivateのまま保持します。
 旧履歴をPublicへ戻すrollbackは個人環境情報を再公開するため行いません。復旧に必要な旧履歴は
 `kazuki1729/pi4gpio-private`だけから参照します。
+
+## 実行結果
+
+- 旧repository ID `1327854724`との一致を削除直前に再確認し、削除後に同URLが取得不能であることを確認した。
+- 同名repositoryをPrivateで再作成した。新repository IDは`1331105341`で、旧IDとは異なる。
+- clean root commitは`e62ebac21215ae6fa1b3267253a5e78f15788426`、treeは`2ba16ea4161b7ebdf0783b7ec55e5efc66e9ce4e`、作成者は`kazuki1729 <bearkuma1729@gmail.com>`である。
+- 最初のCI run `31510091786`でRust check、Python 3.9、Python 3.12がすべて成功した後にPublicへ変更した。
+- CodeQL default setupはactions、python、rust、default query suite、remote threat model、weeklyとして復元し、初回run `31510337944`が成功した。
+- 新しいannotated tag `v0.1.2`のobjectは`3e5abf35f4c18b2e128570e0ad34a178400c84f6`、targetはclean root commitである。
+- Release `Pi4gpio 0.1.2`を`https://github.com/ours-labs/pi4gpio/releases/tag/v0.1.2`へ再作成した。
+- main保護ruleset `Protect main`をID `20704082`で復元した。
+- Dependabot security updates、secret scanning、push protection、private vulnerability reportingを有効化した。
+
+## 公開後CodeQL指摘への対応
+
+初回CodeQLは`.github/workflows/ci.yml`のworkflow権限未明示をmedium warningとして2件検出した。
+公開正本へ直接修正せず、Private開発正本のPR #5で`permissions: contents: read`を追加し、RustとPythonの全CI合格後にmergeした。
+Private側のmerge commitは`c16ffbb63d77f9e9f6b8a588ba26ab41f8447dd8`である。
+
+公開側には同じ3行だけを英語PR #1で昇格し、squash mergeした。最終mainは
+`7d0831a64553bcddbdc26cf11939fddc3611fefa`である。merge後のCI run `31511515608`と
+CodeQL run `31511515313`はともに成功し、open CodeQL alertは0件になった。2件の指摘はdismissではなくコード変更によりfixedとなった。
+
+## 最終監査
+
+- branchは`main`のみ、tagは`v0.1.2`のみである。
+- 公開履歴はclean root commitと公開可能なworkflow権限修正だけで構成される。
+- 公開PRは英語のPR #1のみで、Issue、Discussionはない。
+- contributor、commit authorは`kazuki1729`である。
+- tracked file 43件を対象とした個人環境情報、秘密情報、内部専用path、AI支援表記の検出はすべて0件である。
+- secret scanning open alertは0件、CodeQL open alertは0件である。
+- 認証情報を使わない`git ls-remote`でHEAD、main、tagを取得できることを確認した。
+- ローカル`pi4gpio`のmainを新公開mainへ同期した。旧mainは`legacy/ours-public-before-clean-rebuild-20260812`、旧tagは`archive/v0.1.2-before-clean-rebuild-20260812`として保持した。
