@@ -28,3 +28,13 @@
 3. 全branch、tag、Release、Actions、PR、Issue、Review、Comment、Discussion、descriptionを監査する。
 4. 秘密情報、個人環境情報、内部記録、AI支援表記が0件であることを確認する。
 5. 公開後に同じ監査を再実行し、Private復旧台帳へcommit IDと結果を記録する。
+
+## 変更影響マップ
+
+- 実質的な編集前に `.project/impact-map.json` を読み、変更予定pathに一致するruleを確認する。
+- 同じ `project_id` の外部mapは、Private復旧台帳 `kazuki1729/claudeworks-recovery-ledger` の `impact/workspace-index.json` から解決する。
+- targetは必ず確認するが、整合に必要な場合だけ編集する。編集不要の場合も、その根拠を検証結果へ残す。
+- 新しいfileまたはrelationshipを発見した場合、その関係を発生させるsource repositoryのmapへ同じ作業内で追加する。
+- `.project/impact-map.json` 自身も管理対象とし、map ID、path、外部関係を変更した場合は復旧台帳のworkspace indexも更新する。
+- OURS Labs公開正本には内部用impact mapを置かない。OURSへの一方向の公開関係はこのPrivate mapが所有する。
+- 完了前に復旧台帳の `scripts/validate_impact_maps.py` と `scripts/trace_impact.py` を使用し、対象repositoryと復旧台帳のpush・remote一致まで確認する。

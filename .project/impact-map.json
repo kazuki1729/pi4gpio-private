@@ -1,0 +1,198 @@
+{
+  "schema_version": "1.0.0",
+  "map_id": "pi4gpio-development-impact-map",
+  "map_type": "repository_impact_map",
+  "project_id": "pi4gpio",
+  "repository_id": "kazuki1729/pi4gpio-private",
+  "description": "Pi4gpio Private開発正本の実装、protocol、client、test、設計文書、運用正本、OURS公開正本への外向き影響を管理する。",
+  "indexed_by": {
+    "map_id": "claudeworks-workspace-impact-index",
+    "repository_id": "kazuki1729/claudeworks-recovery-ledger",
+    "path": "impact/workspace-index.json"
+  },
+  "scope": {
+    "include": ["**/*"],
+    "exclude": [".git/**", "target/**", ".venv/**", "**/__pycache__/**", "*.log"]
+  },
+  "rules": [
+    {
+      "rule_id": "rust-implementation-contract",
+      "source": {
+        "repository_id": "kazuki1729/pi4gpio-private",
+        "paths": ["crates/**/*.rs", "Cargo.toml", "crates/**/Cargo.toml", "Cargo.lock", "rust-toolchain.toml"]
+      },
+      "relation": "validated_by",
+      "triggers": ["behavior_changed", "dependency_changed", "hardware_interface_changed", "error_contract_changed"],
+      "targets": [
+        {
+          "kind": "repository_paths",
+          "repository_id": "kazuki1729/pi4gpio-private",
+          "paths": ["protocol/**", "docs/DECISIONS.md", "README.md", "CHANGELOG.md", "clients/python/tests/**", "scripts/tests/**"],
+          "reason": "実装変更とprotocol説明、利用方法、回帰検証を一致させる。"
+        },
+        {
+          "kind": "repository_paths",
+          "repository_id": "kazuki1729/pi4gpio-operations",
+          "paths": ["operations/*.service", "operations/*.timer", "operations/*.py", "docs/OPERATIONS_MONITORING.md", "docs/PI4GPIO_LONGTERM_MONITORING.md"],
+          "reason": "service interface、状態、監視可能性が変わる場合に運用正本を確認する。"
+        }
+      ],
+      "required_action": "公開interface、service behavior、監視contractが変わる場合だけ関連文書・test・運用資産を更新する。",
+      "verification": "Rust test/check、Python client test、関連運用testと文書レビューが現在のbehaviorを説明する。"
+    },
+    {
+      "rule_id": "protocol-and-python-client",
+      "source": {
+        "repository_id": "kazuki1729/pi4gpio-private",
+        "paths": ["protocol/**", "clients/python/**"]
+      },
+      "relation": "must_remain_consistent_with",
+      "triggers": ["protocol_changed", "capability_changed", "timeout_changed", "error_changed", "client_api_changed"],
+      "targets": [
+        {
+          "kind": "repository_paths",
+          "repository_id": "kazuki1729/pi4gpio-private",
+          "paths": ["crates/pi4gpio-daemon/src/protocol.rs", "crates/pi4gpio-daemon/src/client.rs", "README.md", "CHANGELOG.md", "PIGPIO_SUPERSET_ROADMAP.md", "scripts/tests/**"],
+          "reason": "daemon、client、support matrix、roadmap、文書を同じprotocol contractに保つ。"
+        },
+        {
+          "kind": "repository_paths",
+          "repository_id": "kazuki1729/pi4gpio-operations",
+          "paths": ["operations/*.py", "docs/OPERATIONS_MONITORING.md", "docs/PI4GPIO_LONGTERM_MONITORING.md", "docs/CURRENT_STATUS.md"],
+          "reason": "運用monitorがprotocol field、status、errorを解釈している可能性を確認する。"
+        }
+      ],
+      "required_action": "互換性に影響する変更だけを運用正本へ反映し、識別子を翻訳しない。",
+      "verification": "client・daemonのcontract testと運用monitorのtestが成功する。"
+    },
+    {
+      "rule_id": "deployment-and-migration-contract",
+      "source": {
+        "repository_id": "kazuki1729/pi4gpio-private",
+        "paths": ["systemd/**", "scripts/migrate_week09_pi4gpio.sh", "scripts/rollback_week09_pi4gpio.sh", "scripts/prepare_test_env.sh", "MIGRATION_PLAN.md", "NETWORK_POLICY.md", "EXCLUSIVE_ACCESS.md"]
+      },
+      "relation": "operationally_implemented_by",
+      "triggers": ["service_changed", "deployment_changed", "rollback_changed", "device_access_changed", "network_policy_changed"],
+      "targets": [
+        {
+          "kind": "repository_paths",
+          "repository_id": "kazuki1729/pi4gpio-operations",
+          "paths": ["operations/*.service", "operations/*.timer", "operations/install_*.sh", "operations/install_*.ps1", "docs/OPERATIONS_MONITORING.md", "docs/DECISIONS.md", "docs/APPROVALS.md"],
+          "reason": "開発側の配備・rollback contractをPrivate運用正本と一致させる。"
+        }
+      ],
+      "required_action": "実環境への配備は行わず、運用資産と承認境界の更新要否を確認する。",
+      "verification": "service/timer構文、install script、rollback手順、承認条件が一致する。"
+    },
+    {
+      "rule_id": "verification-and-operational-evidence",
+      "source": {
+        "repository_id": "kazuki1729/pi4gpio-private",
+        "paths": ["baselines/**", "VERIFICATION_LOG.md", "TEST_PREPARATION_CHECKPOINT.md", "FAULT_INJECTION.md", "WEEK09_CUTOVER_20260723.md"]
+      },
+      "relation": "must_remain_consistent_with",
+      "triggers": ["baseline_changed", "acceptance_result_changed", "fault_model_changed", "cutover_evidence_changed"],
+      "targets": [
+        {
+          "kind": "repository_paths",
+          "repository_id": "kazuki1729/pi4gpio-operations",
+          "paths": ["docs/PI4GPIO_7_DAY_ACCEPTANCE_20260805.md", "docs/PI4GPIO_LONGTERM_MONITORING.md", "docs/CURRENT_STATUS.md", "docs/INCIDENT_*.md"],
+          "reason": "開発証拠と運用正本の結果・incident記録が矛盾しないか確認する。"
+        },
+        {
+          "kind": "repository_paths",
+          "repository_id": "kazuki1729/claudeworks-recovery-ledger",
+          "paths": ["docs/CURRENT_STATUS.md", "inventory.json"],
+          "reason": "workspace-wideなverified stateが変わる場合に復旧台帳を更新する。"
+        }
+      ],
+      "required_action": "新しい確定事実だけを運用・復旧記録へ反映し、raw logや個人環境値を公開側へ移さない。",
+      "verification": "記録日時、version、commit、結果、保留事項が相互に一致する。"
+    },
+    {
+      "rule_id": "private-to-public-promotion",
+      "source": {
+        "repository_id": "kazuki1729/pi4gpio-private",
+        "paths": [".public-export-allowlist", "PRIVATE_DEVELOPMENT.md", "docs-private/**", "CHANGELOG.md", "README.md", "crates/**", "clients/python/**", "protocol/**"]
+      },
+      "relation": "published_as",
+      "triggers": ["public_release_approved", "allowlist_changed", "publication_boundary_changed", "release_candidate_changed"],
+      "targets": [
+        {
+          "kind": "repository",
+          "repository_id": "ours-labs/pi4gpio",
+          "reason": "監査済みallowlist成果物だけを英語の公開正本へ昇格する。"
+        },
+        {
+          "kind": "repository_paths",
+          "repository_id": "kazuki1729/claudeworks-recovery-ledger",
+          "paths": ["inventory.json", "github-linkage-registry.json", "docs/CURRENT_STATUS.md"],
+          "reason": "公開正本化、verified commit、公開境界の状態を復旧台帳へ反映する。"
+        }
+      ],
+      "required_action": "利用者の公開承認、allowlist、秘密情報、環境固有情報、AI支援表記、GitHub metadataを監査する。OURS側へ内部mapを作らない。",
+      "verification": "公開snapshotとGitHub metadataの禁止表記が0件で、公開testが成功する。"
+    },
+    {
+      "rule_id": "impact-map-self-registration",
+      "source": {
+        "repository_id": "kazuki1729/pi4gpio-private",
+        "paths": [".project/impact-map.json", "AGENTS.md"]
+      },
+      "relation": "indexed_by",
+      "triggers": ["map_changed", "map_id_changed", "map_path_changed", "instruction_changed", "relationship_changed"],
+      "targets": [
+        {
+          "kind": "map",
+          "map_id": "claudeworks-workspace-impact-index",
+          "reason": "Private開発map自身を復旧台帳から発見可能に保つ。"
+        },
+        {
+          "kind": "repository_paths",
+          "repository_id": "kazuki1729/claudeworks-recovery-ledger",
+          "paths": ["impact/workspace-index.json", "docs/CHANGE_IMPACT_MAPPING.md"],
+          "reason": "map位置、役割、手順を全体索引と一致させる。"
+        }
+      ],
+      "required_action": "map変更時にworkspace indexと入口規則を確認する。",
+      "verification": "validatorがindexed_by、map_id、path、repository_idの一致を確認する。"
+    },
+    {
+      "rule_id": "unclassified-development-change",
+      "source": {
+        "repository_id": "kazuki1729/pi4gpio-private",
+        "paths": ["**/*"]
+      },
+      "relation": "must_remain_consistent_with",
+      "triggers": ["new_file", "unmapped_change", "new_relationship_discovered"],
+      "targets": [
+        {
+          "kind": "repository_paths",
+          "repository_id": "kazuki1729/pi4gpio-private",
+          "paths": [".project/impact-map.json"],
+          "reason": "未分類の開発fileまたはrelationshipを既存rule、exclude、新ruleへ分類する。"
+        },
+        {
+          "kind": "map",
+          "map_id": "claudeworks-workspace-impact-index",
+          "reason": "新しいrepository横断関係なら全体索引も確認する。"
+        }
+      ],
+      "required_action": "変更の役割を確認し、必要なら具体ruleを追加する。",
+      "verification": "durableな変更がspecific rule、exclude、または記録済み非対象判断に属する。",
+      "fallback": true
+    }
+  ],
+  "self_management": {
+    "map_path": ".project/impact-map.json",
+    "triggers": ["map_id_changed", "map_path_changed", "rule_added", "rule_removed", "external_relationship_changed", "schema_version_changed"],
+    "required_targets": [
+      {
+        "kind": "repository_paths",
+        "repository_id": "kazuki1729/claudeworks-recovery-ledger",
+        "paths": ["impact/workspace-index.json", "docs/CHANGE_IMPACT_MAPPING.md"],
+        "reason": "Private開発map自身と全体索引を一致させる。"
+      }
+    ]
+  }
+}
