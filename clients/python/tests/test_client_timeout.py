@@ -42,7 +42,41 @@ def _capture_one_request(server_sock, captured):
     server_sock.sendall(b'{"ok":true,"edges":[]}\n')
 
 
+def _capture_protocol_request(server_sock, captured):
+    reader = server_sock.makefile("rb")
+    captured.append(json.loads(reader.readline()))
+    server_sock.sendall(
+        b'{"ok":true,"protocol":{"selected_version":1,'
+        b'"supported_versions":[1],"available_capabilities":["gpio.read"],'
+        b'"enabled_capabilities":["gpio.read"],"unavailable_capabilities":[],'
+        b'"clock":{"source":"CLOCK_MONOTONIC","unit":"nanoseconds",'
+        b'"epoch":"unspecified_per_boot"}}}\n'
+    )
+
+
 class ClientTimeoutTest(unittest.TestCase):
+    def test_protocol_info_is_bus_free_and_preserves_v1_transport(self):
+        client, server_sock = _make_client_with_socketpair(base_timeout=1.0)
+        captured = []
+        try:
+            server_thread = threading.Thread(
+                target=_capture_protocol_request,
+                args=(server_sock, captured),
+            )
+            server_thread.start()
+            info = client.protocol_info(
+                protocol_versions=(1, 2),
+                requested_capabilities=("gpio.read",),
+            )
+            server_thread.join(timeout=2)
+
+            self.assertNotIn("bus", captured[0])
+            self.assertEqual(captured[0]["op"]["hello"]["protocol_versions"], [1, 2])
+            self.assertEqual(info["selected_version"], 1)
+        finally:
+            client.close()
+            server_sock.close()
+
     def test_long_watch_edges_survives_short_base_timeout(self):
         """An operation budget may safely exceed the base socket timeout."""
         client, server_sock = _make_client_with_socketpair(base_timeout=1.0)

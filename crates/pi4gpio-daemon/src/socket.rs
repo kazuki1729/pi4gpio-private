@@ -214,7 +214,20 @@ fn dispatch(
     if let Err(error) = request.validate() {
         return Response::malformed(&error);
     }
-    let bus: BusId = (&request.bus).into();
+
+    if let Operation::Hello {
+        protocol_versions,
+        requested_capabilities,
+    } = &request.op
+    {
+        return Response::hello(protocol_versions, requested_capabilities);
+    }
+
+    let bus_ref = request
+        .bus
+        .as_ref()
+        .expect("validated hardware request must contain bus");
+    let bus: BusId = bus_ref.into();
 
     if matches!(request.op, Operation::Release) {
         release_owned_bus(
@@ -236,7 +249,7 @@ fn dispatch(
         }
     }
 
-    match &request.bus {
+    match bus_ref {
         BusRef::Gpio { pin } => handle_gpio(*pin, &request.op, &peripherals.gpio),
         BusRef::I2c { bus, addr } => handle_i2c(*bus, *addr, &request.op, &peripherals.handles.i2c),
         BusRef::Spi { bus, chip_select } => {
@@ -324,7 +337,8 @@ fn handle_gpio(pin: u32, op: &Operation, gpio: &Mutex<GpioChip>) -> Response {
         Operation::ReadBytes { .. }
         | Operation::WriteBytes { .. }
         | Operation::WriteReadBytes { .. }
-        | Operation::Transfer { .. } => {
+        | Operation::Transfer { .. }
+        | Operation::Hello { .. } => {
             Response::malformed("byte operations are not valid for a GPIO bus")
         }
         Operation::Release => unreachable!("Release is handled before dispatch"),
@@ -505,7 +519,8 @@ fn handle_i2c(bus_num: u8, addr: u8, op: &Operation, i2c: &Mutex<I2cBuses>) -> R
         | Operation::Write { .. }
         | Operation::Transfer { .. }
         | Operation::WatchEdges { .. }
-        | Operation::WatchEdgesPolled { .. } => {
+        | Operation::WatchEdgesPolled { .. }
+        | Operation::Hello { .. } => {
             Response::malformed("this operation is not valid for an I2C bus")
         }
         Operation::Release => unreachable!("Release is handled before dispatch"),
@@ -536,7 +551,8 @@ fn handle_spi(bus_num: u8, chip_select: u8, op: &Operation, spi: &Mutex<SpiDevic
         | Operation::WriteBytes { .. }
         | Operation::WriteReadBytes { .. }
         | Operation::WatchEdges { .. }
-        | Operation::WatchEdgesPolled { .. } => {
+        | Operation::WatchEdgesPolled { .. }
+        | Operation::Hello { .. } => {
             Response::malformed("this operation is not valid for an SPI bus")
         }
         Operation::Release => unreachable!("Release is handled before dispatch"),
@@ -571,7 +587,8 @@ fn handle_uart(port: u8, baud_rate: u32, op: &Operation, uart: &Mutex<UartPorts>
         | Operation::WriteReadBytes { .. }
         | Operation::Transfer { .. }
         | Operation::WatchEdges { .. }
-        | Operation::WatchEdgesPolled { .. } => {
+        | Operation::WatchEdgesPolled { .. }
+        | Operation::Hello { .. } => {
             Response::malformed("this operation is not valid for a UART bus")
         }
         Operation::Release => unreachable!("Release is handled before dispatch"),

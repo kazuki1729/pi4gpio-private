@@ -15,6 +15,8 @@ Version 0.1.2 provides:
 
 Hardware PWM, servo pulses, waveform generation, remote control, and pigpiod protocol compatibility are not available in 0.1.2. The precise support boundary is documented in [docs/CAPABILITIES.md](docs/CAPABILITIES.md).
 
+The development version adds a read-only `hello` operation for native protocol version and capability discovery. Existing version 1 hardware requests keep their original shape, and this does not imply pigpiod protocol compatibility.
+
 ## Security boundary
 
 The protocol is local-only. Do not expose the Unix socket through a TCP proxy or VPN bridge. A future remote transport requires an independently reviewed authentication, authorization, replay-protection, rate-limit, and audit design.
