@@ -19,4 +19,3 @@ This document describes product behavior, not a delivery schedule. A capability 
 | Bit-banged buses and script engine | Not available | Not part of the current public contract |
 
 Unsupported features must not be inferred from internal types, experimental branches, or issue discussions.
-

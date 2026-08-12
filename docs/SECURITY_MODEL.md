@@ -19,4 +19,3 @@ The current release does not defend against a privileged local process, a proces
 ## Remote transports
 
 Tailscale or another private network may protect routing, but routing alone is not application authentication. Any future remote mode must define mutual authentication, least-privilege authorization, replay resistance, request limits, revocation, audit events, and a disabled-by-default migration path before a network listener is released.
-
