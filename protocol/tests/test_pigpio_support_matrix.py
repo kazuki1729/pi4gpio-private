@@ -5,11 +5,7 @@ import pathlib
 import unittest
 
 
-MATRIX_PATH = (
-    pathlib.Path(__file__).resolve().parents[2]
-    / "protocol"
-    / "pigpio-command-support.json"
-)
+MATRIX_PATH = pathlib.Path(__file__).resolve().parents[1] / "pigpio-command-support.json"
 
 
 class PigpioSupportMatrixTest(unittest.TestCase):
