@@ -12,11 +12,7 @@ static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ClientId {
-    Local {
-        uid: u32,
-        pid: u32,
-        session_id: u64,
-    },
+    Local { uid: u32, pid: u32, session_id: u64 },
 }
 
 impl ClientId {
