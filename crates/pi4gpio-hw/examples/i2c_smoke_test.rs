@@ -50,9 +50,7 @@ fn main() -> ExitCode {
         println!("all checks passed (combined transaction works)");
         ExitCode::SUCCESS
     } else {
-        println!(
-            "neither address responded; the device is probably disconnected"
-        );
+        println!("neither address responded; the device is probably disconnected");
         ExitCode::SUCCESS
     }
 }

@@ -25,21 +25,10 @@ pub struct Request {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum BusRef {
-    Gpio {
-        pin: u32,
-    },
-    I2c {
-        bus: u8,
-        addr: u8,
-    },
-    Spi {
-        bus: u8,
-        chip_select: u8,
-    },
-    Uart {
-        port: u8,
-        baud_rate: u32,
-    },
+    Gpio { pin: u32 },
+    I2c { bus: u8, addr: u8 },
+    Spi { bus: u8, chip_select: u8 },
+    Uart { port: u8, baud_rate: u32 },
 }
 
 impl From<&BusRef> for BusId {
@@ -161,14 +150,10 @@ impl Request {
             } => {
                 validate_pre_pulse(*pre_pulse_low_ms)?;
                 if *max_events == 0 || *max_events > MAX_EDGE_EVENTS {
-                    return Err(format!(
-                        "max_events must be in 1..={MAX_EDGE_EVENTS}"
-                    ));
+                    return Err(format!("max_events must be in 1..={MAX_EDGE_EVENTS}"));
                 }
                 if *timeout_ms == 0 || *timeout_ms > MAX_OPERATION_MS {
-                    return Err(format!(
-                        "timeout_ms must be in 1..={MAX_OPERATION_MS}"
-                    ));
+                    return Err(format!("timeout_ms must be in 1..={MAX_OPERATION_MS}"));
                 }
                 Ok(())
             }
@@ -181,9 +166,7 @@ impl Request {
             } => {
                 validate_pre_pulse(*pre_pulse_low_ms)?;
                 if *budget_ms == 0 || *budget_ms > MAX_OPERATION_MS {
-                    return Err(format!(
-                        "budget_ms must be in 1..={MAX_OPERATION_MS}"
-                    ));
+                    return Err(format!("budget_ms must be in 1..={MAX_OPERATION_MS}"));
                 }
                 if *idle_timeout_us == 0 || *idle_timeout_us > MAX_POLL_IDLE_TIMEOUT_US {
                     return Err(format!(
@@ -191,9 +174,7 @@ impl Request {
                     ));
                 }
                 if *glitch_filter_us > *idle_timeout_us {
-                    return Err(
-                        "glitch_filter_us must not exceed idle_timeout_us".to_string()
-                    );
+                    return Err("glitch_filter_us must not exceed idle_timeout_us".to_string());
                 }
                 Ok(())
             }

@@ -324,7 +324,9 @@ fn handle_gpio(pin: u32, op: &Operation, gpio: &Mutex<GpioChip>) -> Response {
         Operation::ReadBytes { .. }
         | Operation::WriteBytes { .. }
         | Operation::WriteReadBytes { .. }
-        | Operation::Transfer { .. } => Response::malformed("byte operations are not valid for a GPIO bus"),
+        | Operation::Transfer { .. } => {
+            Response::malformed("byte operations are not valid for a GPIO bus")
+        }
         Operation::Release => unreachable!("Release is handled before dispatch"),
     }
 }
