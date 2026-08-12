@@ -27,7 +27,7 @@
         {
           "kind": "repository_paths",
           "repository_id": "kazuki1729/pi4gpio-private",
-          "paths": ["protocol/**", "docs/DECISIONS.md", "README.md", "CHANGELOG.md", "clients/python/tests/**", "scripts/tests/**"],
+          "paths": ["protocol/**", "docs/DECISIONS.md", "README.md", "CHANGELOG.md", "clients/python/tests/**", "protocol/tests/**", "scripts/tests/**"],
           "reason": "実装変更とprotocol説明、利用方法、回帰検証を一致させる。"
         },
         {
@@ -52,7 +52,7 @@
         {
           "kind": "repository_paths",
           "repository_id": "kazuki1729/pi4gpio-private",
-          "paths": ["crates/pi4gpio-daemon/src/protocol.rs", "crates/pi4gpio-daemon/src/client.rs", "README.md", "CHANGELOG.md", "PIGPIO_SUPERSET_ROADMAP.md", "scripts/tests/**"],
+          "paths": ["crates/pi4gpio-daemon/src/protocol.rs", "crates/pi4gpio-daemon/src/client.rs", "README.md", "CHANGELOG.md", "PIGPIO_SUPERSET_ROADMAP.md", "protocol/tests/**"],
           "reason": "daemon、client、support matrix、roadmap、文書を同じprotocol contractに保つ。"
         },
         {
