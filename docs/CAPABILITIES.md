@@ -18,4 +18,8 @@ This document describes product behavior, not a delivery schedule. A capability 
 | pigpiod protocol compatibility | Not available | Native Pi4gpio protocol only |
 | Bit-banged buses and script engine | Not available | Not part of the current public contract |
 
+## Unreleased functionality on `main`
+
+The source on `main` includes a bus-free, read-only `hello` operation for native protocol version and capability discovery. It preserves existing version 1 hardware request formats and does not acquire GPIO, I2C, SPI, or UART resources. This functionality is not included in the 0.1.2 release artifacts and does not provide pigpiod wire-protocol compatibility.
+
 Unsupported features must not be inferred from internal types, experimental branches, or issue discussions.
