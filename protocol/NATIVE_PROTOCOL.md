@@ -27,13 +27,10 @@ is unspecified and restarts on boot, so timestamps are comparable only within
 one boot. They must not be treated as UTC or persisted as wall-clock time
 without an explicitly recorded conversion sample.
 
-Future framed protocol versions may add clock correlation records, but will not
-change the meaning of version 1 timestamps.
-
 ## Compatibility claims
 
-`pigpio-command-support.json` is the machine-readable starting point for the
-pigpiod conformance suite. `implemented` means a command path exists;
-`conformant` is reserved for commands whose behavior and error cases pass the
-comparison harness. The initial matrix intentionally makes no compatibility
-claim.
+`pigpio-command-support.json` records implementation and conformance evidence
+for pigpiod commands. `not_implemented` means no compatible command path exists,
+`implemented` means a command path exists, and `conformant` is reserved for
+commands whose behavior and error cases pass the comparison harness. The
+current matrix makes no pigpiod compatibility claim.

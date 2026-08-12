@@ -17,6 +17,7 @@ class PigpioSupportMatrixTest(unittest.TestCase):
 
         self.assertEqual(matrix["schema_version"], 1)
         self.assertEqual(matrix["compatibility_target"], "pigpiod")
+        self.assertEqual(matrix["compatibility_claim"], "none")
         for command in matrix["commands"]:
             self.assertIn(command["status"], allowed)
             self.assertNotIn(command["name"], names)
