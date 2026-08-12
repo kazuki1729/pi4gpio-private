@@ -113,7 +113,7 @@
       "rule_id": "private-to-public-promotion",
       "source": {
         "repository_id": "kazuki1729/pi4gpio-private",
-        "paths": [".public-export-allowlist", "PRIVATE_DEVELOPMENT.md", "docs-private/**", "CHANGELOG.md", "README.md", "crates/**", "clients/python/**", "protocol/**"]
+        "paths": [".public-export-allowlist", ".github/workflows/ci.yml", "PRIVATE_DEVELOPMENT.md", "docs-private/**", "CHANGELOG.md", "README.md", "crates/**", "clients/python/**", "protocol/**"]
       },
       "relation": "published_as",
       "triggers": ["public_release_approved", "allowlist_changed", "publication_boundary_changed", "release_candidate_changed"],
@@ -132,6 +132,25 @@
       ],
       "required_action": "利用者の公開承認、allowlist、秘密情報、環境固有情報、AI支援表記、GitHub metadataを監査する。OURS側へ内部mapを作らない。",
       "verification": "公開snapshotとGitHub metadataの禁止表記が0件で、公開testが成功する。"
+    },
+    {
+      "rule_id": "private-operations-ci",
+      "source": {
+        "repository_id": "kazuki1729/pi4gpio-private",
+        "paths": [".github/workflows/private-operations.yml"]
+      },
+      "relation": "validated_by",
+      "triggers": ["private_ci_changed", "operations_test_changed"],
+      "targets": [
+        {
+          "kind": "repository_paths",
+          "repository_id": "kazuki1729/pi4gpio-private",
+          "paths": ["scripts/**", "scripts/tests/**"],
+          "reason": "Private専用の運用・systemd安全試験を公開workflowから分離して継続する。"
+        }
+      ],
+      "required_action": "Private運用試験を実行し、このworkflowを公開allowlistへ追加しない。",
+      "verification": "Python 3.9/3.12で運用scriptのcompileallと安全試験が成功し、公開snapshotにこのworkflowが含まれない。"
     },
     {
       "rule_id": "impact-map-self-registration",

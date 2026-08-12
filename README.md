@@ -1,46 +1,45 @@
 # Pi4gpio
 
-Pi4gpio is a Raspberry Pi 4 hardware-access daemon written in Rust. It provides a shared local API for GPIO, I2C, SPI, and UART while arbitrating resources between clients.
+Pi4gpio is a local hardware-access daemon for Raspberry Pi 4. It provides a shared API for GPIO, I2C, SPI, and UART while enforcing per-client resource ownership.
 
-## Current status
+## Available capabilities
 
-Pi4gpio 0.1.2 and the Python client 0.1.1 are production-validated with `rpi-sensor-lib` 0.2.4. The Week09 Ver3 deployment completed a 24-hour 17-minute run with 8,740 PostgreSQL rows and no sequence gaps, sensor-column nulls, communication failures, or service restarts.
+Version 0.1.2 provides:
 
-The current daemon supports:
-
-- GPIO input/output and timestamped edge monitoring
+- GPIO input, output, and timestamped edge monitoring
 - I2C, SPI, and UART byte operations
-- per-connection resource ownership and automatic cleanup on disconnect
-- bounded transfer, wait, and edge-count requests
-- a local Unix-domain socket API
+- per-connection ownership and automatic cleanup after disconnect
+- bounded transfer sizes, wait durations, and edge counts
+- a Unix-domain socket transport
 - a dependency-free Python client
 
-The following items are roadmap work and are not implemented in 0.1.2:
+Hardware PWM, servo pulses, waveform generation, remote control, and pigpiod protocol compatibility are not available in 0.1.2. The precise support boundary is documented in [docs/CAPABILITIES.md](docs/CAPABILITIES.md).
 
-- TCP or other network listeners, remote authentication, and API keys
-- hardware PWM, servo pulses, and waveform generation
-- pigpiod protocol compatibility
-- bit-banged I2C/SPI, 1-Wire, and a script engine
+The development version adds a read-only `hello` operation for native protocol version and capability discovery. Existing version 1 hardware requests keep their original shape, and this does not imply pigpiod protocol compatibility.
 
-Do not expose the current Unix-socket protocol over a network bridge. See [NETWORK_POLICY.md](NETWORK_POLICY.md) for the accepted future security model and [PIGPIO_SUPERSET_ROADMAP.md](PIGPIO_SUPERSET_ROADMAP.md) for planned compatibility work.
+## Security boundary
+
+The protocol is local-only. Do not expose the Unix socket through a TCP proxy or VPN bridge. A future remote transport requires an independently reviewed authentication, authorization, replay-protection, rate-limit, and audit design.
+
+Pi4gpio arbitrates participating clients, but it cannot prevent another process from opening hardware devices directly. Use a dedicated service account and operating-system device permissions to keep direct access outside the daemon.
+
+See [docs/SECURITY_MODEL.md](docs/SECURITY_MODEL.md) for the public threat model and deployment requirements.
 
 ## Responsibilities
 
-The daemon owns raw hardware operations, per-connection arbitration, and cleanup. Sensor names, decoding, validation, persistence, and sampling schedules belong to client applications.
-
-Pi4gpio cannot detect a process that bypasses the daemon and opens a hardware device directly. Deployments that require exclusive access must combine Pi4gpio with systemd device restrictions described in [EXCLUSIVE_ACCESS.md](EXCLUSIVE_ACCESS.md).
+The daemon owns raw bus operations, resource arbitration, and disconnect cleanup. Sensor decoding, value validation, persistence, and sampling schedules remain client responsibilities.
 
 ## Repository layout
 
-- `crates/pi4gpio-daemon` — `pi4gpiod`, the Unix-socket server and resource arbiter
-- `crates/pi4gpio-hw` — Linux hardware access with platform-specific unsafe code kept local
-- `clients/python` — the `pi4gpio_client` Python package
-- `systemd` — service and client-hardening examples
-- `scripts` — validation, fault-injection, and rollback helpers
+- `crates/pi4gpio-daemon`: Unix-socket server and resource arbiter
+- `crates/pi4gpio-hw`: Linux hardware access
+- `clients/python`: `pi4gpio_client` package
+- `systemd`: generic service example
+- `docs`: public capability and security documentation
 
 ## Build
 
-For Raspberry Pi 4 (`aarch64-unknown-linux-gnu`):
+For Raspberry Pi 4 using a 64-bit operating system:
 
 ```bash
 cargo build --release --target aarch64-unknown-linux-gnu
@@ -48,25 +47,13 @@ cargo build --release --target aarch64-unknown-linux-gnu
 
 ## Test
 
-Run the full suite on Linux/aarch64:
-
 ```bash
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 PYTHONPATH=clients/python python3 -m unittest discover -s clients/python/tests -v
-python3 -m unittest discover -s scripts/tests -v
 ```
 
-## Documentation
-
-- [docs/DECISIONS.md](docs/DECISIONS.md) — current architectural decisions
-- [PIGPIO_SUPERSET_ROADMAP.md](PIGPIO_SUPERSET_ROADMAP.md) — future compatibility roadmap
-- [FEATURE_PRIORITY.md](FEATURE_PRIORITY.md) — original MVP priorities and current completion status
-- [MIGRATION_PLAN.md](MIGRATION_PLAN.md) — completed Week09 migration and retained rollback policy
-- [VERIFICATION_LOG.md](VERIFICATION_LOG.md) — chronological hardware-validation evidence
-- [FAULT_INJECTION.md](FAULT_INJECTION.md) — safe fault-injection procedure
-- [EXCLUSIVE_ACCESS.md](EXCLUSIVE_ACCESS.md) — operating-system enforcement against direct access
-- [SESSION_HANDOFF.md](SESSION_HANDOFF.md), [TEST_PREPARATION_CHECKPOINT.md](TEST_PREPARATION_CHECKPOINT.md), and [WEEK09_CUTOVER_20260723.md](WEEK09_CUTOVER_20260723.md) — historical records; not current policy
+Hardware acceptance results should identify the Pi model, operating-system version, architecture, tested interfaces, duration, sample count, error count, and software versions without publishing hostnames, addresses, account names, or local paths.
 
 ## License
 
