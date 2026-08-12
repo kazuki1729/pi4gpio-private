@@ -1,7 +1,4 @@
-//! Unixドメインソケットサーバ。
-//!
-//! NETWORK_POLICY.mdの決定に基づき、この段階ではローカルソケットのみを実装対象と
-//! する。Tailscale限定bindは実際にリモート制御が必要になった時点で追加する。
+//! Local Unix-domain socket server.
 
 use crate::client::ClientId;
 use crate::config::Config;
