@@ -331,7 +331,7 @@ fn handle_gpio(pin: u32, op: &Operation, gpio: &Mutex<GpioChip>) -> Response {
     }
 }
 
-///
+/// Capture timestamped GPIO edges through the kernel event interface.
 fn handle_watch_edges(
     pin: u32,
     pre_pulse_low_ms: Option<u64>,
