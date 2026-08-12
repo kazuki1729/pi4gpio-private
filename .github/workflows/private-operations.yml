@@ -1,0 +1,28 @@
+name: Private運用試験
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  operations-safety:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.9", "3.12"]
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: 運用スクリプト構文確認
+        run: python -m compileall -q scripts
+
+      - name: canary・systemd安全試験
+        run: python -m unittest discover -s scripts/tests -v
