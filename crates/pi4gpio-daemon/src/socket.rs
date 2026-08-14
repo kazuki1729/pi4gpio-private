@@ -325,8 +325,8 @@ fn handle_pwm(
     manager: &PwmManager<LinuxSysfsPwmBackend>,
     held_pwm: &mut HashMap<BusId, PwmHandle>,
 ) -> Response {
-    let route = PwmRoute::for_pi4_gpio(gpio)
-        .expect("PWM commands are validated before hardware dispatch");
+    let route =
+        PwmRoute::for_pi4_gpio(gpio).expect("PWM commands are validated before hardware dispatch");
     let resource = BusId::Pwm {
         chip: 0,
         channel: route.channel,

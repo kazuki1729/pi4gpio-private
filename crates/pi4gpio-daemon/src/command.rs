@@ -207,12 +207,9 @@ impl TryFrom<Request> for Command {
                     enabled,
                 },
             ) => {
-                let config = PwmConfig::from_frequency_duty_ppm(
-                    frequency_hz,
-                    duty_ppm,
-                    polarity.into(),
-                )
-                .map_err(|error| CommandError(error.to_string()))?;
+                let config =
+                    PwmConfig::from_frequency_duty_ppm(frequency_hz, duty_ppm, polarity.into())
+                        .map_err(|error| CommandError(error.to_string()))?;
                 Ok(Self::Hardware(HardwareCommand::Pwm {
                     gpio,
                     action: PwmAction::Apply {
