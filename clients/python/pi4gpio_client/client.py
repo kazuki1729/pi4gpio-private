@@ -2,8 +2,8 @@
 
 The client uses a newline-delimited JSON (NDJSON) protocol. The canonical
 definition lives in ``crates/pi4gpio-daemon/src/protocol.rs``. Pi4gpio exposes
-generic GPIO, I2C, SPI, and UART primitives; sensor-specific calibration and
-decoding remain the caller's responsibility.
+generic GPIO, hardware PWM, I2C, SPI, and UART primitives; sensor-specific
+calibration and decoding remain the caller's responsibility.
 
 ``BusRef`` is internally tagged with ``type`` while ``Operation`` uses serde's
 external tagging. Unit variants are strings and variants with data are
@@ -322,6 +322,38 @@ class Pi4gpioClient:
 
     def gpio_release(self, pin: int) -> None:
         self._request({"type": "gpio", "pin": pin}, "release")
+
+    # --- Hardware PWM ---
+
+    def pwm_apply(
+        self,
+        gpio: int,
+        frequency_hz: int,
+        duty_ppm: int,
+        *,
+        polarity: str = "normal",
+        enabled: bool = True,
+    ) -> None:
+        """Apply hardware PWM through the negotiated ``pwm.hardware`` capability.
+
+        ``duty_ppm`` uses an integer 0..1,000,000 scale. Capability support
+        indicates that the daemon implements the operation; callers must still
+        handle target-specific channel export, pin mux, and permission errors.
+        """
+        self._request(
+            {"type": "pwm", "gpio": gpio},
+            "pwm_apply",
+            {
+                "frequency_hz": frequency_hz,
+                "duty_ppm": duty_ppm,
+                "polarity": polarity,
+                "enabled": enabled,
+            },
+        )
+
+    def pwm_release(self, gpio: int) -> None:
+        """Disable PWM and release its physical channel lease."""
+        self._request({"type": "pwm", "gpio": gpio}, "release")
 
     # --- I2C ---
 

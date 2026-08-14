@@ -3,14 +3,16 @@
 use crate::client::ClientId;
 use crate::command::{
     Command, CommandFrontend, EdgeEvent, GpioAction, HardwareCommand, I2cAction, NativeFrontend,
-    Pull, SpiAction, UartAction,
+    Pull, PwmAction, SpiAction, UartAction,
 };
 use crate::config::Config;
 use crate::lock::{BusId, LockTable, ResourceLease};
 use crate::protocol::{EdgeEventWire, Response};
+use crate::pwm::{PwmHandle, PwmManager, PwmManagerError};
 use pi4gpio_hw::gpio::{GpioChip, Level, PullMode};
 use pi4gpio_hw::gpio_watch::{monotonic_now_ns, EdgeWatcher};
 use pi4gpio_hw::i2c::I2cBus;
+use pi4gpio_hw::pwm::{LinuxSysfsPwmBackend, PwmRoute};
 use pi4gpio_hw::spi::SpiDevice;
 use pi4gpio_hw::uart::UartPort;
 use std::collections::hash_map::Entry;
@@ -76,6 +78,7 @@ impl<I, S, U> PeripheralHandles<I, S, U> {
 struct Peripherals {
     locks: LockTable,
     gpio: Mutex<GpioChip>,
+    pwm: PwmManager<LinuxSysfsPwmBackend>,
     handles: PeripheralHandles<I2cBus, SpiDevice, UartPort>,
 }
 
@@ -116,6 +119,7 @@ pub async fn serve(config: &Config) -> io::Result<()> {
     let peripherals = Arc::new(Peripherals {
         locks: LockTable::new(),
         gpio: Mutex::new(GpioChip::open().map_err(|e| io::Error::other(e.to_string()))?),
+        pwm: PwmManager::new(LinuxSysfsPwmBackend::new(0)),
         handles: PeripheralHandles::default(),
     });
     let mut sigterm = signal(SignalKind::terminate())?;
@@ -152,8 +156,29 @@ async fn handle_client(stream: UnixStream, peripherals: Arc<Peripherals>) -> io:
 
     let (reader, writer) = stream.into_split();
     let mut held_buses: HashMap<BusId, ResourceLease> = HashMap::new();
+    let mut held_pwm: HashMap<BusId, PwmHandle> = HashMap::new();
 
-    let result = process_requests(reader, writer, &client_id, &peripherals, &mut held_buses).await;
+    let result = process_requests(
+        reader,
+        writer,
+        &client_id,
+        &peripherals,
+        &mut held_buses,
+        &mut held_pwm,
+    )
+    .await;
+
+    let pwm_resources: Vec<_> = held_pwm.keys().copied().collect();
+    for resource in pwm_resources {
+        if let Err(error) = release_owned_pwm(
+            &peripherals.locks,
+            &peripherals.pwm,
+            &mut held_pwm,
+            resource,
+        ) {
+            eprintln!("pi4gpiod: failed to disable PWM during disconnect cleanup: {error}");
+        }
+    }
 
     let buses: Vec<_> = held_buses.keys().copied().collect();
     for bus in buses {
@@ -174,6 +199,7 @@ async fn process_requests(
     client_id: &ClientId,
     peripherals: &Arc<Peripherals>,
     held_buses: &mut HashMap<BusId, ResourceLease>,
+    held_pwm: &mut HashMap<BusId, PwmHandle>,
 ) -> io::Result<()> {
     let mut lines = BufReader::new(reader).lines();
 
@@ -187,13 +213,16 @@ async fn process_requests(
                 let peripherals = Arc::clone(peripherals);
                 let client_id = client_id.clone();
                 let mut held = std::mem::take(held_buses);
-                let (response, held) = tokio::task::spawn_blocking(move || {
-                    let response = dispatch(&command, &client_id, &peripherals, &mut held);
-                    (response, held)
+                let mut pwm = std::mem::take(held_pwm);
+                let (response, held, pwm) = tokio::task::spawn_blocking(move || {
+                    let response =
+                        dispatch(&command, &client_id, &peripherals, &mut held, &mut pwm);
+                    (response, held, pwm)
                 })
                 .await
                 .expect("dispatch task panicked");
                 *held_buses = held;
+                *held_pwm = pwm;
                 response
             }
             Err(err) => Response::malformed(&err.to_string()),
@@ -213,6 +242,7 @@ fn dispatch(
     client_id: &ClientId,
     peripherals: &Peripherals,
     held_buses: &mut HashMap<BusId, ResourceLease>,
+    held_pwm: &mut HashMap<BusId, PwmHandle>,
 ) -> Response {
     if let Command::Hello {
         protocol_versions,
@@ -223,6 +253,17 @@ fn dispatch(
     }
 
     if let Command::Release { resource } = command {
+        if matches!(resource, BusId::Pwm { .. }) {
+            return match release_owned_pwm(
+                &peripherals.locks,
+                &peripherals.pwm,
+                held_pwm,
+                *resource,
+            ) {
+                Ok(_) => Response::ok(),
+                Err(error) => pwm_error_response(error),
+            };
+        }
         release_owned_bus(
             &peripherals.locks,
             &peripherals.handles,
@@ -235,6 +276,17 @@ fn dispatch(
     let Command::Hardware(hardware) = command else {
         unreachable!("hello and release commands returned before hardware dispatch")
     };
+
+    if let HardwareCommand::Pwm { gpio, action } = hardware {
+        return handle_pwm(
+            *gpio,
+            action,
+            client_id,
+            &peripherals.locks,
+            &peripherals.pwm,
+            held_pwm,
+        );
+    }
     let bus = hardware.resource();
 
     if let Entry::Vacant(entry) = held_buses.entry(bus) {
@@ -248,6 +300,7 @@ fn dispatch(
 
     match hardware {
         HardwareCommand::Gpio { pin, action } => handle_gpio(*pin, action, &peripherals.gpio),
+        HardwareCommand::Pwm { .. } => unreachable!("PWM returned before generic dispatch"),
         HardwareCommand::I2c { bus, addr, action } => {
             handle_i2c(*bus, *addr, action, &peripherals.handles.i2c)
         }
@@ -261,6 +314,69 @@ fn dispatch(
             baud_rate,
             action,
         } => handle_uart(*port, *baud_rate, action, &peripherals.handles.uart),
+    }
+}
+
+fn handle_pwm(
+    gpio: u32,
+    action: &PwmAction,
+    client_id: &ClientId,
+    locks: &LockTable,
+    manager: &PwmManager<LinuxSysfsPwmBackend>,
+    held_pwm: &mut HashMap<BusId, PwmHandle>,
+) -> Response {
+    let route =
+        PwmRoute::for_pi4_gpio(gpio).expect("PWM commands are validated before hardware dispatch");
+    let resource = BusId::Pwm {
+        chip: 0,
+        channel: route.channel,
+    };
+    if let Entry::Vacant(entry) = held_pwm.entry(resource) {
+        match manager.acquire(locks, gpio, client_id.clone()) {
+            Ok(handle) => {
+                entry.insert(handle);
+            }
+            Err(error) => return pwm_error_response(error),
+        }
+    }
+
+    let handle = held_pwm
+        .get(&resource)
+        .expect("PWM handle was inserted before dispatch");
+    if handle.route() != route {
+        return pwm_error_response(PwmManagerError::RouteConflict {
+            chip: 0,
+            channel: route.channel,
+            active_gpio: handle.route().gpio,
+            requested_gpio: gpio,
+        });
+    }
+    match action {
+        PwmAction::Apply { state } => match manager.apply(locks, handle, *state) {
+            Ok(()) => Response::ok(),
+            Err(error) => pwm_error_response(error),
+        },
+    }
+}
+
+fn release_owned_pwm(
+    locks: &LockTable,
+    manager: &PwmManager<LinuxSysfsPwmBackend>,
+    held_pwm: &mut HashMap<BusId, PwmHandle>,
+    resource: BusId,
+) -> Result<bool, PwmManagerError> {
+    let Some(handle) = held_pwm.get(&resource).cloned() else {
+        return Ok(false);
+    };
+    manager.release(locks, &handle)?;
+    held_pwm.remove(&resource);
+    Ok(true)
+}
+
+fn pwm_error_response(error: PwmManagerError) -> Response {
+    match error {
+        PwmManagerError::Locked(holder) => Response::locked_by(&format!("{holder:?}")),
+        other => Response::hw_error(&other.to_string()),
     }
 }
 
