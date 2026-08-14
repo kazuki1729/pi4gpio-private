@@ -1,13 +1,23 @@
-//! Offline decoder for selected pigpiod binary commands.
+//! Restricted pigpiod binary compatibility frontend.
 //!
-//! This module does not open a TCP listener. It only translates complete
-//! little-endian pigpiod request frames into the shared internal command model
-//! so compatibility behavior can be tested before a remote transport exists.
+//! The listener is opt-in, binds only to IPv4 loopback, and accepts only the
+//! hardware PWM command implemented here. Remote use therefore requires an
+//! explicit SSH port forward; this module never creates a LAN-facing listener.
 
+use crate::client::ClientId;
 use crate::command::{Command, HardwareCommand, PwmAction};
 use crate::lock::BusId;
+use crate::protocol::Response;
+use crate::socket::{
+    cleanup_client_resources, dispatch_for_client, ClientResources, Peripherals,
+};
 use pi4gpio_hw::pwm::{PwmConfig, PwmPolarity, PwmRoute, PwmState};
+use std::io;
+use std::net::SocketAddr;
+use std::sync::Arc;
 use thiserror::Error;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
 
 pub const PI_CMD_HP: u32 = 86;
 pub const PIGPIOD_HEADER_BYTES: usize = 16;
@@ -18,6 +28,10 @@ pub const PI_BAD_GPIO: i32 = -3;
 pub const PI_NOT_HPWM_GPIO: i32 = -95;
 pub const PI_BAD_HPWM_FREQ: i32 = -96;
 pub const PI_BAD_HPWM_DUTY: i32 = -97;
+pub const PI_INIT_FAILED: i32 = -1;
+pub const PI_BAD_PARAM: i32 = -81;
+pub const PI_UNKNOWN_COMMAND: i32 = -88;
+pub const PI_HPWM_ILLEGAL: i32 = -100;
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct PigpiodFrontend;
@@ -104,6 +118,118 @@ impl PigpiodFrontend {
         response[0..12].copy_from_slice(&request_frame[0..12]);
         response[12..16].copy_from_slice(&result.to_le_bytes());
         Ok(response)
+    }
+}
+
+pub(crate) async fn handle_client(
+    stream: TcpStream,
+    peer: SocketAddr,
+    peripherals: Arc<Peripherals>,
+) -> io::Result<()> {
+    let client_id = ClientId::from_loopback_peer(peer)?;
+    println!("pi4gpiod: compatibility client connected ({client_id:?})");
+
+    let (mut reader, mut writer) = stream.into_split();
+    let mut resources = ClientResources::default();
+    let result = process_requests(
+        &mut reader,
+        &mut writer,
+        &client_id,
+        &peripherals,
+        &mut resources,
+    )
+    .await;
+
+    cleanup_client_resources(&peripherals, &mut resources);
+    println!("pi4gpiod: compatibility client disconnected ({client_id:?})");
+    result
+}
+
+async fn process_requests(
+    reader: &mut tokio::net::tcp::OwnedReadHalf,
+    writer: &mut tokio::net::tcp::OwnedWriteHalf,
+    client_id: &ClientId,
+    peripherals: &Arc<Peripherals>,
+    resources: &mut ClientResources,
+) -> io::Result<()> {
+    loop {
+        let mut header = [0_u8; PIGPIOD_HEADER_BYTES];
+        match reader.read_exact(&mut header).await {
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => return Ok(()),
+            Err(error) => return Err(error),
+        }
+
+        let command_number = word(&header, 0);
+        if command_number != PI_CMD_HP {
+            write_result(writer, &header, PI_UNKNOWN_COMMAND).await?;
+            // The extension layout of non-allowlisted commands is deliberately
+            // not parsed. Close to avoid losing stream framing.
+            return Ok(());
+        }
+
+        let extension_bytes = word(&header, 12) as usize;
+        if extension_bytes != HARDWARE_PWM_EXTENSION_BYTES {
+            write_result(writer, &header, PI_BAD_PARAM).await?;
+            return Ok(());
+        }
+
+        let mut extension = [0_u8; HARDWARE_PWM_EXTENSION_BYTES];
+        if let Err(error) = reader.read_exact(&mut extension).await {
+            if error.kind() == io::ErrorKind::UnexpectedEof {
+                write_result(writer, &header, PI_BAD_PARAM).await?;
+                return Ok(());
+            }
+            return Err(error);
+        }
+
+        let frame = [header.as_slice(), extension.as_slice()].concat();
+        let command = match PigpiodFrontend.decode_frame(&frame) {
+            Ok(command) => command,
+            Err(error) => {
+                let code = error.pigpio_result_code().unwrap_or(PI_BAD_PARAM);
+                write_result(writer, &header, code).await?;
+                continue;
+            }
+        };
+
+        let peripherals = Arc::clone(peripherals);
+        let client_id = client_id.clone();
+        let mut owned_resources = std::mem::take(resources);
+        let (response, owned_resources) = tokio::task::spawn_blocking(move || {
+            let response = dispatch_for_client(
+                &command,
+                &client_id,
+                &peripherals,
+                &mut owned_resources,
+            );
+            (response, owned_resources)
+        })
+        .await
+        .expect("compatibility dispatch task panicked");
+        *resources = owned_resources;
+        write_result(writer, &header, response_result_code(&response)).await?;
+    }
+}
+
+async fn write_result(
+    writer: &mut tokio::net::tcp::OwnedWriteHalf,
+    request_header: &[u8; PIGPIOD_HEADER_BYTES],
+    result: i32,
+) -> io::Result<()> {
+    let response = PigpiodFrontend
+        .encode_result(request_header, result)
+        .expect("complete request header");
+    writer.write_all(&response).await
+}
+
+fn response_result_code(response: &Response) -> i32 {
+    if response.ok {
+        return 0;
+    }
+    match response.error.as_deref() {
+        Some(error) if error.starts_with("locked_by:") => PI_HPWM_ILLEGAL,
+        _ => PI_INIT_FAILED,
     }
 }
 
@@ -302,6 +428,25 @@ mod tests {
         assert_eq!(
             PigpiodDecodeError::UnsupportedCommand(5).pigpio_result_code(),
             None
+        );
+    }
+
+    #[test]
+    fn unsupported_and_malformed_transport_errors_are_explicit() {
+        assert_eq!(PI_UNKNOWN_COMMAND, -88);
+        assert_eq!(PI_BAD_PARAM, -81);
+    }
+
+    #[test]
+    fn internal_dispatch_results_are_conservative() {
+        assert_eq!(response_result_code(&Response::ok()), 0);
+        assert_eq!(
+            response_result_code(&Response::locked_by("another-client")),
+            PI_HPWM_ILLEGAL
+        );
+        assert_eq!(
+            response_result_code(&Response::hw_error("backend failure")),
+            PI_INIT_FAILED
         );
     }
 }

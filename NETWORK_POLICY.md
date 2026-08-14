@@ -6,11 +6,13 @@ Pi4gpio 0.1.2 is local-only. `pi4gpiod` listens on a Unix-domain socket and does
 
 Do not expose the Unix socket through a TCP proxy, port forward, tunnel, or public relay. The local protocol was not designed as a network security boundary.
 
+The unreleased Private development source contains an opt-in pigpiod compatibility listener for command 86 (`hardware_PWM`) only. It is disabled unless `PI4GPIO_PIGPIOD_COMPAT_ENABLED=1` (or `true`) is set, and its address is hard-coded to `127.0.0.1:8888`. There is no configuration for a wildcard, LAN, VPN, or Tailscale bind. If remote development access is needed, use an authenticated SSH local port forward to this loopback endpoint. This narrow compatibility listener does not make the native Unix protocol network-safe and does not provide application-layer authentication.
+
 ## Accepted design for future remote access
 
 Remote control is an approved roadmap goal, not a current capability. Any implementation must satisfy all of the following before it is enabled:
 
-1. Bind only to a private Tailscale address or another explicitly configured private interface.
+1. Keep an unauthenticated compatibility endpoint loopback-only; any future native network endpoint must bind only to an explicitly configured private interface.
 2. Require application-layer authentication in addition to network membership.
 3. Store credentials outside the repository and support rotation and revocation.
 4. Apply least-privilege authorization by operation and hardware resource.

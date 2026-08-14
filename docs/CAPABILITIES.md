@@ -20,6 +20,8 @@ This document describes product behavior, not a delivery schedule. A capability 
 
 ## Unreleased functionality on `main`
 
-The source on `main` includes a bus-free, read-only `hello` operation for native protocol version and capability discovery. It preserves existing version 1 hardware request formats and does not acquire GPIO, I2C, SPI, or UART resources. This functionality is not included in the 0.1.2 release artifacts and does not provide pigpiod wire-protocol compatibility.
+The source on `main` includes a bus-free, read-only `hello` operation for native protocol version and capability discovery. It preserves existing version 1 hardware request formats and does not acquire GPIO, I2C, SPI, or UART resources.
+
+Private development also includes an opt-in, IPv4-loopback-only pigpiod binary listener for command 86 (`hardware_PWM`). It is disabled by default, rejects all other commands with an explicit error, and releases the connection's PWM ownership on disconnect. It has no unauthenticated LAN bind option; remote development use requires an SSH port forward. This partial frontend is not included in the 0.1.2 release artifacts and is not a claim of general pigpiod compatibility.
 
 Unsupported features must not be inferred from internal types, experimental branches, or issue discussions.
