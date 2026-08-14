@@ -9,6 +9,7 @@
 - Added generation-bound resource leases so stale ownership state cannot release a newer owner's handle.
 - Added a frontend decoding contract and native-protocol conformance harness that future protocol frontends can share.
 - Extended native frontend conformance coverage to every supported control and hardware operation variant.
+- Added a hardware PWM backend contract, Raspberry Pi 4 GPIO/channel validation, a fake backend, and an opt-in Linux PWM sysfs backend; no PWM protocol capability is exposed yet.
 
 ## 0.1.2 - 2026-07-29
 

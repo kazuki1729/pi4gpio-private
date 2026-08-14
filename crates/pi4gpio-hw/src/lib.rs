@@ -5,6 +5,7 @@ pub mod error;
 pub mod gpio;
 pub mod gpio_watch;
 pub mod i2c;
+pub mod pwm;
 pub mod spi;
 pub mod timing;
 pub mod uart;
