@@ -13,6 +13,7 @@ use std::sync::Mutex;
 pub enum BusId {
     Gpio(u32),
     I2c(u8),
+    Pwm { chip: u32, channel: u32 },
     Spi(u8, u8),
     Uart(u8),
 }
@@ -74,13 +75,36 @@ impl LockTable {
     where
         F: FnOnce(),
     {
+        self.release_with_result(lease, || {
+            before_unlock();
+            Ok::<(), std::convert::Infallible>(())
+        })
+        .expect("infallible cleanup cannot fail")
+    }
+
+    pub fn with_current_lease<R, F>(&self, lease: &ResourceLease, action: F) -> Option<R>
+    where
+        F: FnOnce() -> R,
+    {
+        let holders = self.holders.lock().expect("lock table poisoned");
+        (holders.get(&lease.resource) == Some(lease)).then(action)
+    }
+
+    pub fn release_with_result<E, F>(
+        &self,
+        lease: &ResourceLease,
+        before_unlock: F,
+    ) -> Result<bool, E>
+    where
+        F: FnOnce() -> Result<(), E>,
+    {
         let mut holders = self.holders.lock().expect("lock table poisoned");
         if holders.get(&lease.resource) == Some(lease) {
-            before_unlock();
+            before_unlock()?;
             holders.remove(&lease.resource);
-            true
+            Ok(true)
         } else {
-            false
+            Ok(false)
         }
     }
 }
@@ -165,5 +189,38 @@ mod tests {
         assert!(locks.release_with(&lease, || cleanup_ran = true));
         assert!(cleanup_ran);
         assert!(locks.try_acquire(resource, client(20)).is_ok());
+    }
+
+    #[test]
+    fn failed_cleanup_keeps_the_current_lease_locked() {
+        let locks = LockTable::new();
+        let owner = client(10);
+        let contender = client(20);
+        let resource = BusId::Pwm {
+            chip: 0,
+            channel: 0,
+        };
+        let lease = locks.try_acquire(resource, owner.clone()).unwrap();
+
+        let result = locks.release_with_result(&lease, || Err::<(), _>("disable failed"));
+
+        assert_eq!(result, Err("disable failed"));
+        assert_eq!(locks.try_acquire(resource, contender), Err(owner));
+        assert!(locks.release_with(&lease, || {}));
+    }
+
+    #[test]
+    fn stale_lease_cannot_run_a_guarded_action() {
+        let locks = LockTable::new();
+        let resource = BusId::Pwm {
+            chip: 0,
+            channel: 1,
+        };
+        let stale = locks.try_acquire(resource, client(10)).unwrap();
+        assert!(locks.release_with(&stale, || {}));
+        let current = locks.try_acquire(resource, client(20)).unwrap();
+
+        assert_eq!(locks.with_current_lease(&stale, || 1), None);
+        assert_eq!(locks.with_current_lease(&current, || 2), Some(2));
     }
 }
