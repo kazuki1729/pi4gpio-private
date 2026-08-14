@@ -47,3 +47,15 @@
 - cleanup: `enable=0`を確認してからchannel 0をunexport
 
 この条件は公開対応範囲や周波数精度の宣言ではない。実測値、jitter、audio影響、cleanup後のservice継続性を記録してから次の周波数・duty matrixを決める。
+
+## 単発受入結果
+
+2026-08-15 05:14 JSTに、利用者がphysical pin 32の未接続を目視確認し、試験中にアナログ音声を使用しない条件で実施した。
+
+- 最初の試行はPipeWireとWirePlumberによる音声control/MIDI sequencerのopenを検出し、channel export前に安全中止した。追加確認では全PCM playbackがclosedだったため、実再生とcontrol監視を区別して再試行した。
+- `pwmchip0` channel 0へperiod 1,000,000 ns、duty 250,000 ns、normal polarityを設定し、enable 1を10秒維持した。
+- 10秒後にもsysfsのenable 1を確認し、その後enable 0、duty 0、unexportを完了した。最終状態はconsumerなし、channel directoryなし、保持duty 0である。
+- Pi4gpio、sensor client、control agentは試験前後ともactive/running、`NRestarts=0`で、試験時間帯にwarning以上のjournal entryはなかった。
+- service停止・再起動、boot設定変更、daemon配備は行っていない。
+
+Linux kernel PWM sysfsの設定・enable・時間制限・safe cleanup経路は実機合格とする。測定器を使用していないため、実際の出力波形、周波数・duty誤差、jitter、pigpio互換性は未判定のままである。
