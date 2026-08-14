@@ -206,10 +206,7 @@ pub(crate) fn dispatch_for_client(
     )
 }
 
-pub(crate) fn cleanup_client_resources(
-    peripherals: &Peripherals,
-    resources: &mut ClientResources,
-) {
+pub(crate) fn cleanup_client_resources(peripherals: &Peripherals, resources: &mut ClientResources) {
     let pwm_resources: Vec<_> = resources.held_pwm.keys().copied().collect();
     for resource in pwm_resources {
         if let Err(error) = release_owned_pwm(

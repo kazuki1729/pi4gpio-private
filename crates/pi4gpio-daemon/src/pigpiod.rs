@@ -8,9 +8,7 @@ use crate::client::ClientId;
 use crate::command::{Command, HardwareCommand, PwmAction};
 use crate::lock::BusId;
 use crate::protocol::Response;
-use crate::socket::{
-    cleanup_client_resources, dispatch_for_client, ClientResources, Peripherals,
-};
+use crate::socket::{cleanup_client_resources, dispatch_for_client, ClientResources, Peripherals};
 use pi4gpio_hw::pwm::{PwmConfig, PwmPolarity, PwmRoute, PwmState};
 use std::io;
 use std::net::SocketAddr;
@@ -197,12 +195,8 @@ async fn process_requests(
         let client_id = client_id.clone();
         let mut owned_resources = std::mem::take(resources);
         let (response, owned_resources) = tokio::task::spawn_blocking(move || {
-            let response = dispatch_for_client(
-                &command,
-                &client_id,
-                &peripherals,
-                &mut owned_resources,
-            );
+            let response =
+                dispatch_for_client(&command, &client_id, &peripherals, &mut owned_resources);
             (response, owned_resources)
         })
         .await
