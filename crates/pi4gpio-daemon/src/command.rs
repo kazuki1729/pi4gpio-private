@@ -5,7 +5,8 @@
 //! hardware dispatch rules.
 
 use crate::lock::BusId;
-use crate::protocol::{BusRef, Operation, PullWire, Request};
+use crate::protocol::{BusRef, Operation, PullWire, PwmPolarityWire, Request};
+use pi4gpio_hw::pwm::{PwmConfig, PwmPolarity, PwmRoute, PwmState};
 use thiserror::Error;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -25,6 +26,10 @@ pub enum HardwareCommand {
     Gpio {
         pin: u32,
         action: GpioAction,
+    },
+    Pwm {
+        gpio: u32,
+        action: PwmAction,
     },
     I2c {
         bus: u8,
@@ -47,6 +52,14 @@ impl HardwareCommand {
     pub fn resource(&self) -> BusId {
         match *self {
             Self::Gpio { pin, .. } => BusId::Gpio(pin),
+            Self::Pwm { gpio, .. } => {
+                let route = PwmRoute::for_pi4_gpio(gpio)
+                    .expect("PWM commands are validated before resource lookup");
+                BusId::Pwm {
+                    chip: 0,
+                    channel: route.channel,
+                }
+            }
             Self::I2c { bus, .. } => BusId::I2c(bus),
             Self::Spi {
                 bus, chip_select, ..
@@ -73,6 +86,15 @@ impl From<PullWire> for Pull {
     }
 }
 
+impl From<PwmPolarityWire> for PwmPolarity {
+    fn from(value: PwmPolarityWire) -> Self {
+        match value {
+            PwmPolarityWire::Normal => Self::Normal,
+            PwmPolarityWire::Inversed => Self::Inversed,
+        }
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum GpioAction {
     Read {
@@ -94,6 +116,11 @@ pub enum GpioAction {
         glitch_filter_us: u64,
         pull: Pull,
     },
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum PwmAction {
+    Apply { state: PwmState },
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -157,7 +184,7 @@ impl TryFrom<Request> for Command {
                 requested_capabilities,
             }),
             (Some(bus), Operation::Release) => Ok(Self::Release {
-                resource: BusId::from(&bus),
+                resource: BusId::try_from(&bus).map_err(CommandError)?,
             }),
             (Some(BusRef::Gpio { pin }), Operation::Read { pull }) => {
                 Ok(Self::Hardware(HardwareCommand::Gpio {
@@ -169,6 +196,28 @@ impl TryFrom<Request> for Command {
                 Ok(Self::Hardware(HardwareCommand::Gpio {
                     pin,
                     action: GpioAction::Write { value },
+                }))
+            }
+            (
+                Some(BusRef::Pwm { gpio }),
+                Operation::PwmApply {
+                    frequency_hz,
+                    duty_ppm,
+                    polarity,
+                    enabled,
+                },
+            ) => {
+                let config = PwmConfig::from_frequency_duty_ppm(
+                    frequency_hz,
+                    duty_ppm,
+                    polarity.into(),
+                )
+                .map_err(|error| CommandError(error.to_string()))?;
+                Ok(Self::Hardware(HardwareCommand::Pwm {
+                    gpio,
+                    action: PwmAction::Apply {
+                        state: PwmState { config, enabled },
+                    },
                 }))
             }
             (
@@ -299,6 +348,38 @@ mod tests {
     }
 
     #[test]
+    fn pwm_request_becomes_validated_typed_command() {
+        let decoded = command(
+            r#"{"bus":{"type":"pwm","gpio":12},"op":{"pwm_apply":{"frequency_hz":1000,"duty_ppm":250000,"polarity":"normal","enabled":true}}}"#,
+        )
+        .unwrap();
+        let Command::Hardware(HardwareCommand::Pwm {
+            gpio,
+            action: PwmAction::Apply { state },
+        }) = decoded
+        else {
+            panic!("wrong command");
+        };
+        assert_eq!(gpio, 12);
+        assert_eq!(state.config.period_ns(), 1_000_000);
+        assert_eq!(state.config.duty_cycle_ns(), 250_000);
+        assert!(state.enabled);
+    }
+
+    #[test]
+    fn pwm_release_uses_the_physical_channel_resource() {
+        assert_eq!(
+            command(r#"{"bus":{"type":"pwm","gpio":18},"op":"release"}"#),
+            Ok(Command::Release {
+                resource: BusId::Pwm {
+                    chip: 0,
+                    channel: 0,
+                },
+            })
+        );
+    }
+
+    #[test]
     fn mismatched_wire_operation_is_rejected_before_translation() {
         let error = command(
             r#"{"bus":{"type":"spi","bus":0,"chip_select":0},"op":{"read":{"pull":"none"}}}"#,
@@ -336,6 +417,10 @@ mod tests {
             (
                 r#"{"bus":{"type":"gpio","pin":4},"op":{"watch_edges_polled":{"pre_pulse_low_ms":null,"budget_ms":10}}}"#,
                 "gpio.watch_edges_polled",
+            ),
+            (
+                r#"{"bus":{"type":"pwm","gpio":12},"op":{"pwm_apply":{"frequency_hz":1000,"duty_ppm":250000}}}"#,
+                "pwm.hardware",
             ),
             (
                 r#"{"bus":{"type":"i2c","bus":1,"addr":64},"op":{"read_bytes":{"length":2}}}"#,
@@ -386,6 +471,10 @@ mod tests {
                     action: GpioAction::WatchEdgesPolled { .. },
                     ..
                 }) => "gpio.watch_edges_polled",
+                Command::Hardware(HardwareCommand::Pwm {
+                    action: PwmAction::Apply { .. },
+                    ..
+                }) => "pwm.hardware",
                 Command::Hardware(HardwareCommand::I2c {
                     action: I2cAction::Read { .. },
                     ..

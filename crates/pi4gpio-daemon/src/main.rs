@@ -3,8 +3,6 @@ mod command;
 mod config;
 mod lock;
 mod protocol;
-// The manager is intentionally internal until PWM wire capabilities are ready.
-#[allow(dead_code)]
 mod pwm;
 mod socket;
 

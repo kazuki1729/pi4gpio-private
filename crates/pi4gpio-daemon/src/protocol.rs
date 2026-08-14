@@ -14,6 +14,7 @@ pub const CAPABILITIES: &[&str] = &[
     "gpio.write",
     "gpio.watch_edges",
     "gpio.watch_edges_polled",
+    "pwm.hardware",
     "i2c.read",
     "i2c.write",
     "i2c.write_read",
@@ -37,6 +38,10 @@ fn default_protocol_versions() -> Vec<u16> {
     vec![NATIVE_PROTOCOL_V1]
 }
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Deserialize)]
 pub struct Request {
     #[serde(default)]
@@ -48,19 +53,35 @@ pub struct Request {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum BusRef {
     Gpio { pin: u32 },
+    Pwm { gpio: u32 },
     I2c { bus: u8, addr: u8 },
     Spi { bus: u8, chip_select: u8 },
     Uart { port: u8, baud_rate: u32 },
 }
 
-impl From<&BusRef> for BusId {
-    fn from(bus: &BusRef) -> Self {
-        match *bus {
+impl TryFrom<&BusRef> for BusId {
+    type Error = String;
+
+    fn try_from(bus: &BusRef) -> Result<Self, Self::Error> {
+        let resource = match *bus {
             BusRef::Gpio { pin } => BusId::Gpio(pin),
+            BusRef::Pwm { gpio } => BusId::Pwm {
+                chip: 0,
+                channel: match gpio {
+                    12 | 18 => 0,
+                    13 | 19 => 1,
+                    _ => {
+                        return Err(
+                            "hardware PWM GPIO must be one of 12, 13, 18, or 19".to_string()
+                        );
+                    }
+                },
+            },
             BusRef::I2c { bus, .. } => BusId::I2c(bus),
             BusRef::Spi { bus, chip_select } => BusId::Spi(bus, chip_select),
             BusRef::Uart { port, .. } => BusId::Uart(port),
-        }
+        };
+        Ok(resource)
     }
 }
 
@@ -71,6 +92,14 @@ pub enum PullWire {
     None,
     Up,
     Down,
+}
+
+#[derive(Debug, Deserialize, Clone, Copy, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum PwmPolarityWire {
+    #[default]
+    Normal,
+    Inversed,
 }
 
 #[derive(Debug, Deserialize)]
@@ -90,6 +119,14 @@ pub enum Operation {
     },
     Write {
         value: bool,
+    },
+    PwmApply {
+        frequency_hz: u64,
+        duty_ppm: u32,
+        #[serde(default)]
+        polarity: PwmPolarityWire,
+        #[serde(default = "default_true")]
+        enabled: bool,
     },
     ReadBytes {
         length: usize,
@@ -126,12 +163,18 @@ pub enum Operation {
 
 impl Request {
     pub fn validate(&self) -> Result<(), String> {
+        if let Some(BusRef::Pwm { gpio }) = self.bus.as_ref() {
+            if !matches!(*gpio, 12 | 13 | 18 | 19) {
+                return Err("hardware PWM GPIO must be one of 12, 13, 18, or 19".to_string());
+            }
+        }
         let compatible = matches!(
             (self.bus.as_ref(), &self.op),
             (None, Operation::Hello { .. })
                 | (Some(_), Operation::Release)
                 | (Some(BusRef::Gpio { .. }), Operation::Read { .. })
                 | (Some(BusRef::Gpio { .. }), Operation::Write { .. })
+                | (Some(BusRef::Pwm { .. }), Operation::PwmApply { .. })
                 | (Some(BusRef::Gpio { .. }), Operation::WatchEdges { .. })
                 | (
                     Some(BusRef::Gpio { .. }),
@@ -187,6 +230,19 @@ impl Request {
             Operation::WriteReadBytes { data, length } => {
                 validate_length("data length", data.len())?;
                 validate_length("length", *length)
+            }
+            Operation::PwmApply {
+                frequency_hz,
+                duty_ppm,
+                ..
+            } => {
+                if *frequency_hz == 0 || *frequency_hz > 1_000_000_000 {
+                    return Err("frequency_hz must be in 1..=1000000000".to_string());
+                }
+                if *duty_ppm > 1_000_000 {
+                    return Err("duty_ppm must be in 0..=1000000".to_string());
+                }
+                Ok(())
             }
             Operation::WatchEdges {
                 pre_pulse_low_ms,
@@ -437,6 +493,39 @@ mod tests {
             Some(BusRef::Gpio { pin: 17 })
         ));
         assert!(parsed.validate().is_ok());
+    }
+
+    #[test]
+    fn pwm_request_is_capability_gated_and_validated_before_dispatch() {
+        let parsed = request(
+            r#"{"bus":{"type":"pwm","gpio":12},"op":{"pwm_apply":{"frequency_hz":1000,"duty_ppm":250000}}}"#,
+        );
+        assert!(parsed.validate().is_ok());
+        let Operation::PwmApply {
+            polarity, enabled, ..
+        } = parsed.op
+        else {
+            panic!("wrong operation");
+        };
+        assert!(matches!(polarity, PwmPolarityWire::Normal));
+        assert!(enabled);
+        assert!(CAPABILITIES.contains(&"pwm.hardware"));
+
+        assert!(request(
+            r#"{"bus":{"type":"pwm","gpio":17},"op":{"pwm_apply":{"frequency_hz":1000,"duty_ppm":250000}}}"#,
+        )
+        .validate()
+        .is_err());
+        assert!(request(
+            r#"{"bus":{"type":"pwm","gpio":12},"op":{"pwm_apply":{"frequency_hz":0,"duty_ppm":250000}}}"#,
+        )
+        .validate()
+        .is_err());
+        assert!(request(
+            r#"{"bus":{"type":"pwm","gpio":12},"op":{"pwm_apply":{"frequency_hz":1000,"duty_ppm":1000001}}}"#,
+        )
+        .validate()
+        .is_err());
     }
 
     #[test]
