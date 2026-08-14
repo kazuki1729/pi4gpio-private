@@ -24,7 +24,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::net::{UnixListener, UnixStream};
+use tokio::net::{TcpListener, UnixListener, UnixStream};
 use tokio::signal::unix::{signal, SignalKind};
 
 const GPIOCHIP_PATH: &str = "/dev/gpiochip0";
@@ -75,7 +75,7 @@ impl<I, S, U> PeripheralHandles<I, S, U> {
     }
 }
 
-struct Peripherals {
+pub(crate) struct Peripherals {
     locks: LockTable,
     gpio: Mutex<GpioChip>,
     pwm: PwmManager<LinuxSysfsPwmBackend>,
@@ -116,6 +116,21 @@ pub async fn serve(config: &Config) -> io::Result<()> {
     let listener = UnixListener::bind(socket_path)?;
     println!("pi4gpiod: listening on {}", config.socket_path);
 
+    let pigpiod_listener = if config.pigpiod_compat_enabled {
+        let listener = TcpListener::bind((
+            std::net::Ipv4Addr::LOCALHOST,
+            crate::config::PIGPIOD_COMPAT_PORT,
+        ))
+        .await?;
+        println!(
+            "pi4gpiod: pigpiod compatibility listening on 127.0.0.1:{}",
+            crate::config::PIGPIOD_COMPAT_PORT
+        );
+        Some(listener)
+    } else {
+        None
+    };
+
     let peripherals = Arc::new(Peripherals {
         locks: LockTable::new(),
         gpio: Mutex::new(GpioChip::open().map_err(|e| io::Error::other(e.to_string()))?),
@@ -135,6 +150,17 @@ pub async fn serve(config: &Config) -> io::Result<()> {
                     }
                 });
             }
+            accepted = accept_pigpiod(&pigpiod_listener) => {
+                let (stream, peer) = accepted?;
+                let peripherals = Arc::clone(&peripherals);
+                tokio::spawn(async move {
+                    if let Err(err) =
+                        crate::pigpiod::handle_client(stream, peer, peripherals).await
+                    {
+                        eprintln!("pi4gpiod: compatibility session ended with error: {err}");
+                    }
+                });
+            }
             _ = sigterm.recv() => {
                 println!("pi4gpiod: received SIGTERM, shutting down");
                 break;
@@ -150,45 +176,78 @@ pub async fn serve(config: &Config) -> io::Result<()> {
     Ok(())
 }
 
-async fn handle_client(stream: UnixStream, peripherals: Arc<Peripherals>) -> io::Result<()> {
-    let client_id = ClientId::from_unix_stream(&stream)?;
-    println!("pi4gpiod: client connected ({client_id:?})");
+async fn accept_pigpiod(
+    listener: &Option<TcpListener>,
+) -> io::Result<(tokio::net::TcpStream, std::net::SocketAddr)> {
+    match listener {
+        Some(listener) => listener.accept().await,
+        None => std::future::pending().await,
+    }
+}
 
-    let (reader, writer) = stream.into_split();
-    let mut held_buses: HashMap<BusId, ResourceLease> = HashMap::new();
-    let mut held_pwm: HashMap<BusId, PwmHandle> = HashMap::new();
+#[derive(Default)]
+pub(crate) struct ClientResources {
+    held_buses: HashMap<BusId, ResourceLease>,
+    held_pwm: HashMap<BusId, PwmHandle>,
+}
 
-    let result = process_requests(
-        reader,
-        writer,
-        &client_id,
-        &peripherals,
-        &mut held_buses,
-        &mut held_pwm,
+pub(crate) fn dispatch_for_client(
+    command: &Command,
+    client_id: &ClientId,
+    peripherals: &Peripherals,
+    resources: &mut ClientResources,
+) -> Response {
+    dispatch(
+        command,
+        client_id,
+        peripherals,
+        &mut resources.held_buses,
+        &mut resources.held_pwm,
     )
-    .await;
+}
 
-    let pwm_resources: Vec<_> = held_pwm.keys().copied().collect();
+pub(crate) fn cleanup_client_resources(peripherals: &Peripherals, resources: &mut ClientResources) {
+    let pwm_resources: Vec<_> = resources.held_pwm.keys().copied().collect();
     for resource in pwm_resources {
         if let Err(error) = release_owned_pwm(
             &peripherals.locks,
             &peripherals.pwm,
-            &mut held_pwm,
+            &mut resources.held_pwm,
             resource,
         ) {
             eprintln!("pi4gpiod: failed to disable PWM during disconnect cleanup: {error}");
         }
     }
 
-    let buses: Vec<_> = held_buses.keys().copied().collect();
+    let buses: Vec<_> = resources.held_buses.keys().copied().collect();
     for bus in buses {
         release_owned_bus(
             &peripherals.locks,
             &peripherals.handles,
-            &mut held_buses,
+            &mut resources.held_buses,
             bus,
         );
     }
+}
+
+async fn handle_client(stream: UnixStream, peripherals: Arc<Peripherals>) -> io::Result<()> {
+    let client_id = ClientId::from_unix_stream(&stream)?;
+    println!("pi4gpiod: client connected ({client_id:?})");
+
+    let (reader, writer) = stream.into_split();
+    let mut resources = ClientResources::default();
+
+    let result = process_requests(
+        reader,
+        writer,
+        &client_id,
+        &peripherals,
+        &mut resources.held_buses,
+        &mut resources.held_pwm,
+    )
+    .await;
+
+    cleanup_client_resources(&peripherals, &mut resources);
     println!("pi4gpiod: client disconnected ({client_id:?})");
     result
 }

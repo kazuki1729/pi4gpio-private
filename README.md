@@ -17,11 +17,13 @@ Hardware PWM, servo pulses, waveform generation, remote control, and pigpiod pro
 
 ## Unreleased functionality
 
-The current `main` branch adds a read-only `hello` operation for native protocol version and capability discovery. Existing version 1 hardware requests keep their original shape. This operation is not part of the 0.1.2 release and does not provide pigpiod wire-protocol compatibility.
+The current `main` branch adds a read-only `hello` operation for native protocol version and capability discovery. Existing version 1 hardware requests keep their original shape.
+
+Private development additionally contains an opt-in pigpiod binary listener for command 86 (`hardware_PWM`) only. It is disabled by default and hard-coded to IPv4 loopback on port 8888. Unsupported commands return an explicit error and close the connection. Remote development access, if needed, must use an authenticated SSH port forward. This partial frontend is not part of the 0.1.2 release and is not a general pigpiod compatibility claim.
 
 ## Security boundary
 
-The protocol is local-only. Do not expose the Unix socket through a TCP proxy or VPN bridge. A future remote transport requires an independently reviewed authentication, authorization, replay-protection, rate-limit, and audit design.
+The native protocol is local-only. Do not expose the Unix socket through a TCP proxy or VPN bridge. The unreleased command-86 compatibility endpoint is a separate, loopback-only migration surface and does not make the native protocol network-safe. A future native remote transport requires an independently reviewed authentication, authorization, replay-protection, rate-limit, and audit design.
 
 Pi4gpio arbitrates participating clients, but it cannot prevent another process from opening hardware devices directly. Use a dedicated service account and operating-system device permissions to keep direct access outside the daemon.
 
