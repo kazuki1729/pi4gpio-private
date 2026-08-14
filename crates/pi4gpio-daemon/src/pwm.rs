@@ -225,16 +225,15 @@ mod tests {
         );
 
         manager.release(&locks, &handle).unwrap();
-        assert_eq!(
-            manager
+        assert!(
+            !manager
                 .state
                 .lock()
                 .unwrap()
                 .backend
                 .state(handle.route())
                 .unwrap()
-                .enabled,
-            false
+                .enabled
         );
         assert!(manager.state.lock().unwrap().routes.is_empty());
         assert!(locks.try_acquire(handle.resource(), client(20)).is_ok());
