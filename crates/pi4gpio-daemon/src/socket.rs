@@ -237,10 +237,10 @@ fn dispatch(
     };
     let bus = hardware.resource();
 
-    if !held_buses.contains_key(&bus) {
+    if let Entry::Vacant(entry) = held_buses.entry(bus) {
         match peripherals.locks.try_acquire(bus, client_id.clone()) {
             Ok(lease) => {
-                held_buses.insert(bus, lease);
+                entry.insert(lease);
             }
             Err(holder) => return Response::locked_by(&format!("{holder:?}")),
         }
