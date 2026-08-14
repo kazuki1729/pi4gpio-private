@@ -15,7 +15,7 @@
 ## 未完了
 
 - 将来のpigpiod frontendをnative frontendと同じ期待値fixtureで検証するadapter実装
-- hardware PWM backend
+- hardware PWMのdaemon resource lease・handle統合と実機受入
 - DMA waveform backend
 - remote transportと認証・認可
 - pigpiod互換frontend
@@ -23,3 +23,5 @@
 ## 運用上の境界
 
 今回の変更は開発用Private正本の内部基盤であり、新しい公開capabilityは追加しない。稼働中の30日検証環境への配備、service再起動、設定変更、OURS Labs公開正本への昇格は別の承認と検証を要する。
+
+hardware PWMの初期backend contract、fake backend、Linux sysfs backendは実装済みである。ただし実機overlay、channel export、GPIO alternate function、周波数精度は未検証であり、公開capabilityとしては引き続き未提供とする。
