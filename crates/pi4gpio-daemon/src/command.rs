@@ -22,7 +22,10 @@ pub enum Command {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum HardwareCommand {
-    Gpio { pin: u32, action: GpioAction },
+    Gpio {
+        pin: u32,
+        action: GpioAction,
+    },
     I2c {
         bus: u8,
         addr: u8,
@@ -203,14 +206,13 @@ impl TryFrom<Request> for Command {
                     action: I2cAction::Write { data },
                 }))
             }
-            (
-                Some(BusRef::I2c { bus, addr }),
-                Operation::WriteReadBytes { data, length },
-            ) => Ok(Self::Hardware(HardwareCommand::I2c {
-                bus,
-                addr,
-                action: I2cAction::WriteRead { data, length },
-            })),
+            (Some(BusRef::I2c { bus, addr }), Operation::WriteReadBytes { data, length }) => {
+                Ok(Self::Hardware(HardwareCommand::I2c {
+                    bus,
+                    addr,
+                    action: I2cAction::WriteRead { data, length },
+                }))
+            }
             (Some(BusRef::Spi { bus, chip_select }), Operation::Transfer { data }) => {
                 Ok(Self::Hardware(HardwareCommand::Spi {
                     bus,
@@ -218,22 +220,20 @@ impl TryFrom<Request> for Command {
                     action: SpiAction::Transfer { data },
                 }))
             }
-            (
-                Some(BusRef::Uart { port, baud_rate }),
-                Operation::ReadBytes { length },
-            ) => Ok(Self::Hardware(HardwareCommand::Uart {
-                port,
-                baud_rate,
-                action: UartAction::Read { length },
-            })),
-            (
-                Some(BusRef::Uart { port, baud_rate }),
-                Operation::WriteBytes { data },
-            ) => Ok(Self::Hardware(HardwareCommand::Uart {
-                port,
-                baud_rate,
-                action: UartAction::Write { data },
-            })),
+            (Some(BusRef::Uart { port, baud_rate }), Operation::ReadBytes { length }) => {
+                Ok(Self::Hardware(HardwareCommand::Uart {
+                    port,
+                    baud_rate,
+                    action: UartAction::Read { length },
+                }))
+            }
+            (Some(BusRef::Uart { port, baud_rate }), Operation::WriteBytes { data }) => {
+                Ok(Self::Hardware(HardwareCommand::Uart {
+                    port,
+                    baud_rate,
+                    action: UartAction::Write { data },
+                }))
+            }
             _ => Err(CommandError(
                 "validated request could not be translated".to_string(),
             )),
@@ -253,7 +253,9 @@ mod tests {
     #[test]
     fn hello_remains_bus_free() {
         assert_eq!(
-            command(r#"{"op":{"hello":{"protocol_versions":[1],"requested_capabilities":["gpio.read"]}}}"#),
+            command(
+                r#"{"op":{"hello":{"protocol_versions":[1],"requested_capabilities":["gpio.read"]}}}"#
+            ),
             Ok(Command::Hello {
                 protocol_versions: vec![1],
                 requested_capabilities: vec!["gpio.read".to_string()],

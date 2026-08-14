@@ -251,9 +251,7 @@ fn dispatch(
     }
 
     match hardware {
-        HardwareCommand::Gpio { pin, action } => {
-            handle_gpio(*pin, action, &peripherals.gpio)
-        }
+        HardwareCommand::Gpio { pin, action } => handle_gpio(*pin, action, &peripherals.gpio),
         HardwareCommand::I2c { bus, addr, action } => {
             handle_i2c(*bus, *addr, action, &peripherals.handles.i2c)
         }
