@@ -225,9 +225,7 @@ mod tests {
                 1_000,
                 HARDWARE_PWM_DUTY_SCALE + 1,
             )),
-            Err(PigpiodDecodeError::InvalidDuty(
-                HARDWARE_PWM_DUTY_SCALE + 1
-            ))
+            Err(PigpiodDecodeError::InvalidDuty(HARDWARE_PWM_DUTY_SCALE + 1))
         );
     }
 }
