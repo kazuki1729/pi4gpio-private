@@ -14,7 +14,7 @@
 
 ## 未完了
 
-- protocol operationの全variantと将来のpigpiod frontendを同じ期待値fixtureで検証するconformance matrixの拡張
+- 将来のpigpiod frontendをnative frontendと同じ期待値fixtureで検証するadapter実装
 - hardware PWM backend
 - DMA waveform backend
 - remote transportと認証・認可

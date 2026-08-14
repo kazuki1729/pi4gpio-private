@@ -314,20 +314,52 @@ mod tests {
     fn native_frontend_conforms_to_shared_internal_command_contract() {
         let cases = [
             (
+                r#"{"op":{"hello":{"protocol_versions":[1],"requested_capabilities":[]}}}"#,
+                "hello",
+            ),
+            (
+                r#"{"bus":{"type":"gpio","pin":4},"op":"release"}"#,
+                "release",
+            ),
+            (
+                r#"{"bus":{"type":"gpio","pin":4},"op":{"read":{"pull":"down"}}}"#,
+                "gpio.read",
+            ),
+            (
                 r#"{"bus":{"type":"gpio","pin":4},"op":{"write":{"value":true}}}"#,
-                "gpio",
+                "gpio.write",
+            ),
+            (
+                r#"{"bus":{"type":"gpio","pin":4},"op":{"watch_edges":{"pre_pulse_low_ms":null,"max_events":2,"timeout_ms":10}}}"#,
+                "gpio.watch_edges",
+            ),
+            (
+                r#"{"bus":{"type":"gpio","pin":4},"op":{"watch_edges_polled":{"pre_pulse_low_ms":null,"budget_ms":10}}}"#,
+                "gpio.watch_edges_polled",
+            ),
+            (
+                r#"{"bus":{"type":"i2c","bus":1,"addr":64},"op":{"read_bytes":{"length":2}}}"#,
+                "i2c.read",
+            ),
+            (
+                r#"{"bus":{"type":"i2c","bus":1,"addr":64},"op":{"write_bytes":{"data":[1]}}}"#,
+                "i2c.write",
             ),
             (
                 r#"{"bus":{"type":"i2c","bus":1,"addr":64},"op":{"write_read_bytes":{"data":[1],"length":2}}}"#,
-                "i2c",
+                "i2c.write_read",
             ),
             (
                 r#"{"bus":{"type":"spi","bus":0,"chip_select":1},"op":{"transfer":{"data":[170]}}}"#,
-                "spi",
+                "spi.transfer",
             ),
             (
                 r#"{"bus":{"type":"uart","port":0,"baud_rate":115200},"op":{"read_bytes":{"length":8}}}"#,
-                "uart",
+                "uart.read",
+            ),
+            (
+                r#"{"bus":{"type":"uart","port":0,"baud_rate":115200},"op":{"write_bytes":{"data":[65]}}}"#,
+                "uart.write",
             ),
         ];
 
@@ -336,11 +368,48 @@ mod tests {
                 .decode(payload)
                 .expect("conformance case must decode");
             let actual_kind = match decoded {
-                Command::Hardware(HardwareCommand::Gpio { .. }) => "gpio",
-                Command::Hardware(HardwareCommand::I2c { .. }) => "i2c",
-                Command::Hardware(HardwareCommand::Spi { .. }) => "spi",
-                Command::Hardware(HardwareCommand::Uart { .. }) => "uart",
-                Command::Hello { .. } | Command::Release { .. } => "control",
+                Command::Hello { .. } => "hello",
+                Command::Release { .. } => "release",
+                Command::Hardware(HardwareCommand::Gpio {
+                    action: GpioAction::Read { .. },
+                    ..
+                }) => "gpio.read",
+                Command::Hardware(HardwareCommand::Gpio {
+                    action: GpioAction::Write { .. },
+                    ..
+                }) => "gpio.write",
+                Command::Hardware(HardwareCommand::Gpio {
+                    action: GpioAction::WatchEdges { .. },
+                    ..
+                }) => "gpio.watch_edges",
+                Command::Hardware(HardwareCommand::Gpio {
+                    action: GpioAction::WatchEdgesPolled { .. },
+                    ..
+                }) => "gpio.watch_edges_polled",
+                Command::Hardware(HardwareCommand::I2c {
+                    action: I2cAction::Read { .. },
+                    ..
+                }) => "i2c.read",
+                Command::Hardware(HardwareCommand::I2c {
+                    action: I2cAction::Write { .. },
+                    ..
+                }) => "i2c.write",
+                Command::Hardware(HardwareCommand::I2c {
+                    action: I2cAction::WriteRead { .. },
+                    ..
+                }) => "i2c.write_read",
+                Command::Hardware(HardwareCommand::Spi {
+                    action: SpiAction::Transfer { .. },
+                    ..
+                }) => "spi.transfer",
+                Command::Hardware(HardwareCommand::Uart {
+                    action: UartAction::Read { .. },
+                    ..
+                }) => "uart.read",
+                Command::Hardware(HardwareCommand::Uart {
+                    action: UartAction::Write { .. },
+                    ..
+                }) => "uart.write",
             };
             assert_eq!(actual_kind, expected_kind);
         }
