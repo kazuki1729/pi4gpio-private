@@ -2,6 +2,9 @@ mod client;
 mod command;
 mod config;
 mod lock;
+// Decoder-only compatibility work; no pigpiod TCP listener is enabled yet.
+#[allow(dead_code)]
+mod pigpiod;
 mod protocol;
 mod pwm;
 mod socket;
