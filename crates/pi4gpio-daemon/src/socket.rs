@@ -2,18 +2,19 @@
 
 use crate::client::ClientId;
 use crate::command::{
-    Command, EdgeEvent, GpioAction, HardwareCommand, I2cAction, Pull, SpiAction, UartAction,
+    Command, CommandFrontend, EdgeEvent, GpioAction, HardwareCommand, I2cAction, NativeFrontend,
+    Pull, SpiAction, UartAction,
 };
 use crate::config::Config;
-use crate::lock::{BusId, LockTable};
-use crate::protocol::{EdgeEventWire, Request, Response};
+use crate::lock::{BusId, LockTable, ResourceLease};
+use crate::protocol::{EdgeEventWire, Response};
 use pi4gpio_hw::gpio::{GpioChip, Level, PullMode};
 use pi4gpio_hw::gpio_watch::{monotonic_now_ns, EdgeWatcher};
 use pi4gpio_hw::i2c::I2cBus;
 use pi4gpio_hw::spi::SpiDevice;
 use pi4gpio_hw::uart::UartPort;
 use std::collections::hash_map::Entry;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::io;
 use std::os::unix::fs::FileTypeExt;
 use std::os::unix::net::UnixStream as StdUnixStream;
@@ -150,16 +151,15 @@ async fn handle_client(stream: UnixStream, peripherals: Arc<Peripherals>) -> io:
     println!("pi4gpiod: client connected ({client_id:?})");
 
     let (reader, writer) = stream.into_split();
-    let mut held_buses: HashSet<BusId> = HashSet::new();
+    let mut held_buses: HashMap<BusId, ResourceLease> = HashMap::new();
 
     let result = process_requests(reader, writer, &client_id, &peripherals, &mut held_buses).await;
 
-    let buses: Vec<_> = held_buses.iter().copied().collect();
+    let buses: Vec<_> = held_buses.keys().copied().collect();
     for bus in buses {
         release_owned_bus(
             &peripherals.locks,
             &peripherals.handles,
-            &client_id,
             &mut held_buses,
             bus,
         );
@@ -173,7 +173,7 @@ async fn process_requests(
     mut writer: tokio::net::unix::OwnedWriteHalf,
     client_id: &ClientId,
     peripherals: &Arc<Peripherals>,
-    held_buses: &mut HashSet<BusId>,
+    held_buses: &mut HashMap<BusId, ResourceLease>,
 ) -> io::Result<()> {
     let mut lines = BufReader::new(reader).lines();
 
@@ -182,10 +182,7 @@ async fn process_requests(
             continue;
         }
 
-        let response = match serde_json::from_str::<Request>(&line)
-            .map_err(|error| error.to_string())
-            .and_then(|request| Command::try_from(request).map_err(|error| error.to_string()))
-        {
+        let response = match NativeFrontend.decode(&line) {
             Ok(command) => {
                 let peripherals = Arc::clone(peripherals);
                 let client_id = client_id.clone();
@@ -215,7 +212,7 @@ fn dispatch(
     command: &Command,
     client_id: &ClientId,
     peripherals: &Peripherals,
-    held_buses: &mut HashSet<BusId>,
+    held_buses: &mut HashMap<BusId, ResourceLease>,
 ) -> Response {
     if let Command::Hello {
         protocol_versions,
@@ -229,7 +226,6 @@ fn dispatch(
         release_owned_bus(
             &peripherals.locks,
             &peripherals.handles,
-            client_id,
             held_buses,
             *resource,
         );
@@ -241,10 +237,10 @@ fn dispatch(
     };
     let bus = hardware.resource();
 
-    if !held_buses.contains(&bus) {
+    if !held_buses.contains_key(&bus) {
         match peripherals.locks.try_acquire(bus, client_id.clone()) {
-            Ok(()) => {
-                held_buses.insert(bus);
+            Ok(lease) => {
+                held_buses.insert(bus, lease);
             }
             Err(holder) => return Response::locked_by(&format!("{holder:?}")),
         }
@@ -271,14 +267,14 @@ fn dispatch(
 fn release_owned_bus<I, S, U>(
     locks: &LockTable,
     handles: &PeripheralHandles<I, S, U>,
-    client_id: &ClientId,
-    held_buses: &mut HashSet<BusId>,
+    held_buses: &mut HashMap<BusId, ResourceLease>,
     bus: BusId,
 ) -> bool {
-    if !held_buses.remove(&bus) {
+    let Some(lease) = held_buses.remove(&bus) else {
         return false;
-    }
-    locks.release_with(bus, client_id, || {
+    };
+    debug_assert_eq!(lease.resource(), bus);
+    locks.release_with(&lease, || {
         handles.close(bus);
     })
 }
@@ -660,20 +656,20 @@ mod tests {
         let owner = client(10, 1);
         let next = client(20, 2);
         let bus = BusId::I2c(1);
-        let mut held = HashSet::from([bus]);
+        let lease = locks.try_acquire(bus, owner).unwrap();
+        let mut held = HashMap::from([(bus, lease)]);
 
         handles
             .i2c
             .lock()
             .unwrap()
             .insert(1, DropProbe(Arc::clone(&drops)));
-        assert_eq!(locks.try_acquire(bus, owner.clone()), Ok(()));
-        assert!(release_owned_bus(&locks, &handles, &owner, &mut held, bus));
+        assert!(release_owned_bus(&locks, &handles, &mut held, bus));
 
         assert_eq!(drops.load(Ordering::SeqCst), 1);
         assert!(held.is_empty());
         assert!(handles.i2c.lock().unwrap().is_empty());
-        assert_eq!(locks.try_acquire(bus, next), Ok(()));
+        assert!(locks.try_acquire(bus, next).is_ok());
     }
 
     #[test]
@@ -684,7 +680,7 @@ mod tests {
         let drops = Arc::new(AtomicUsize::new(0));
         let owner = client(10, 1);
         let buses = [BusId::I2c(1), BusId::Spi(0, 0), BusId::Uart(0)];
-        let mut held = HashSet::from(buses);
+        let mut held = HashMap::new();
 
         handles
             .i2c
@@ -702,11 +698,12 @@ mod tests {
             .unwrap()
             .insert(0, DropProbe(Arc::clone(&drops)));
         for bus in buses {
-            assert_eq!(locks.try_acquire(bus, owner.clone()), Ok(()));
+            let lease = locks.try_acquire(bus, owner.clone()).unwrap();
+            held.insert(bus, lease);
         }
 
         for bus in buses {
-            assert!(release_owned_bus(&locks, &handles, &owner, &mut held, bus));
+            assert!(release_owned_bus(&locks, &handles, &mut held, bus));
         }
 
         assert_eq!(drops.load(Ordering::SeqCst), 3);
@@ -717,7 +714,7 @@ mod tests {
     }
 
     #[test]
-    fn non_owner_release_cannot_drop_cached_handle() {
+    fn stale_lease_cannot_drop_current_owners_cached_handle() {
         let locks = LockTable::new();
         let handles: PeripheralHandles<DropProbe, DropProbe, DropProbe> =
             PeripheralHandles::default();
@@ -725,25 +722,27 @@ mod tests {
         let owner = client(10, 1);
         let contender = client(20, 2);
         let bus = BusId::Uart(0);
-        let mut contender_held = HashSet::from([bus]);
+        let stale = locks.try_acquire(bus, owner.clone()).unwrap();
+        assert!(locks.release_with(&stale, || {}));
+        let current = locks.try_acquire(bus, contender.clone()).unwrap();
+        let mut stale_held = HashMap::from([(bus, stale)]);
 
         handles
             .uart
             .lock()
             .unwrap()
             .insert(0, DropProbe(Arc::clone(&drops)));
-        assert_eq!(locks.try_acquire(bus, owner.clone()), Ok(()));
         assert!(!release_owned_bus(
             &locks,
             &handles,
-            &contender,
-            &mut contender_held,
+            &mut stale_held,
             bus,
         ));
 
         assert_eq!(drops.load(Ordering::SeqCst), 0);
         assert!(handles.uart.lock().unwrap().contains_key(&0));
-        assert_eq!(locks.try_acquire(bus, contender), Err(owner));
+        assert_eq!(locks.try_acquire(bus, owner), Err(contender));
+        assert!(locks.release_with(&current, || {}));
     }
 
     #[test]

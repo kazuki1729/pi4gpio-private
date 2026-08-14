@@ -124,6 +124,21 @@ pub struct EdgeEvent {
 #[error("{0}")]
 pub struct CommandError(String);
 
+pub trait CommandFrontend {
+    fn decode(&self, payload: &str) -> Result<Command, CommandError>;
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct NativeFrontend;
+
+impl CommandFrontend for NativeFrontend {
+    fn decode(&self, payload: &str) -> Result<Command, CommandError> {
+        let request: Request =
+            serde_json::from_str(payload).map_err(|error| CommandError(error.to_string()))?;
+        request.try_into()
+    }
+}
+
 impl TryFrom<Request> for Command {
     type Error = CommandError;
 
@@ -246,8 +261,7 @@ mod tests {
     use super::*;
 
     fn command(json: &str) -> Result<Command, CommandError> {
-        let request: Request = serde_json::from_str(json).expect("request fixture must parse");
-        request.try_into()
+        NativeFrontend.decode(json)
     }
 
     #[test]
@@ -294,5 +308,41 @@ mod tests {
             error.to_string(),
             "this operation is not supported for the selected bus"
         );
+    }
+
+    #[test]
+    fn native_frontend_conforms_to_shared_internal_command_contract() {
+        let cases = [
+            (
+                r#"{"bus":{"type":"gpio","pin":4},"op":{"write":{"value":true}}}"#,
+                "gpio",
+            ),
+            (
+                r#"{"bus":{"type":"i2c","bus":1,"addr":64},"op":{"write_read_bytes":{"data":[1],"length":2}}}"#,
+                "i2c",
+            ),
+            (
+                r#"{"bus":{"type":"spi","bus":0,"chip_select":1},"op":{"transfer":{"data":[170]}}}"#,
+                "spi",
+            ),
+            (
+                r#"{"bus":{"type":"uart","port":0,"baud_rate":115200},"op":{"read_bytes":{"length":8}}}"#,
+                "uart",
+            ),
+        ];
+
+        for (payload, expected_kind) in cases {
+            let decoded = NativeFrontend
+                .decode(payload)
+                .expect("conformance case must decode");
+            let actual_kind = match decoded {
+                Command::Hardware(HardwareCommand::Gpio { .. }) => "gpio",
+                Command::Hardware(HardwareCommand::I2c { .. }) => "i2c",
+                Command::Hardware(HardwareCommand::Spi { .. }) => "spi",
+                Command::Hardware(HardwareCommand::Uart { .. }) => "uart",
+                Command::Hello { .. } | Command::Release { .. } => "control",
+            };
+            assert_eq!(actual_kind, expected_kind);
+        }
     }
 }

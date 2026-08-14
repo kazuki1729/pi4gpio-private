@@ -6,6 +6,8 @@
 - Added a machine-readable pigpiod command support matrix that makes no compatibility claim until conformance tests exist.
 - Added a typed internal command model while preserving the native protocol version 1 wire format.
 - Added a deterministic, hardware-free GPIO timeline compiler and scheduler foundation for later PWM and waveform work; no new runtime capability is exposed yet.
+- Added generation-bound resource leases so stale ownership state cannot release a newer owner's handle.
+- Added a frontend decoding contract and native-protocol conformance harness that future protocol frontends can share.
 
 ## 0.1.2 - 2026-07-29
 

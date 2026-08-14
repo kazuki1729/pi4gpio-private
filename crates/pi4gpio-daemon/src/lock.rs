@@ -1,9 +1,12 @@
-//! Per-bus lock ownership for multiplexing multiple daemon clients.
+//! Typed resource ownership for multiplexing daemon clients.
 //!
-//! Locks are released explicitly or when the owning client disconnects.
+//! A lease is issued only by the lock table and contains a generation ID.
+//! Cleanup therefore cannot release a newer owner's resource by presenting an
+//! old client/resource pair.
 
 use crate::client::ClientId;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -14,9 +17,32 @@ pub enum BusId {
     Uart(u8),
 }
 
-#[derive(Default)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResourceLease {
+    resource: BusId,
+    owner: ClientId,
+    generation: u64,
+}
+
+impl ResourceLease {
+    pub fn resource(&self) -> BusId {
+        self.resource
+    }
+
+}
+
 pub struct LockTable {
-    holders: Mutex<HashMap<BusId, ClientId>>,
+    holders: Mutex<HashMap<BusId, ResourceLease>>,
+    next_generation: AtomicU64,
+}
+
+impl Default for LockTable {
+    fn default() -> Self {
+        Self {
+            holders: Mutex::new(HashMap::new()),
+            next_generation: AtomicU64::new(1),
+        }
+    }
 }
 
 impl LockTable {
@@ -24,25 +50,35 @@ impl LockTable {
         Self::default()
     }
 
-    pub fn try_acquire(&self, bus: BusId, client: ClientId) -> Result<(), ClientId> {
+    pub fn try_acquire(
+        &self,
+        resource: BusId,
+        client: ClientId,
+    ) -> Result<ResourceLease, ClientId> {
         let mut holders = self.holders.lock().expect("lock table poisoned");
-        match holders.get(&bus) {
-            Some(existing) if *existing != client => Err(existing.clone()),
-            _ => {
-                holders.insert(bus, client);
-                Ok(())
+        match holders.get(&resource) {
+            Some(existing) if existing.owner != client => Err(existing.owner.clone()),
+            Some(existing) => Ok(existing.clone()),
+            None => {
+                let lease = ResourceLease {
+                    resource,
+                    owner: client,
+                    generation: self.next_generation.fetch_add(1, Ordering::Relaxed),
+                };
+                holders.insert(resource, lease.clone());
+                Ok(lease)
             }
         }
     }
 
-    pub fn release_with<F>(&self, bus: BusId, client: &ClientId, before_unlock: F) -> bool
+    pub fn release_with<F>(&self, lease: &ResourceLease, before_unlock: F) -> bool
     where
         F: FnOnce(),
     {
         let mut holders = self.holders.lock().expect("lock table poisoned");
-        if holders.get(&bus) == Some(client) {
+        if holders.get(&lease.resource) == Some(lease) {
             before_unlock();
-            holders.remove(&bus);
+            holders.remove(&lease.resource);
             true
         } else {
             false
@@ -71,82 +107,69 @@ mod tests {
     }
 
     #[test]
-    fn same_client_can_reacquire_a_bus() {
+    fn same_client_reacquires_the_same_lease() {
         let locks = LockTable::new();
         let owner = client(10);
-        let bus = BusId::Uart(0);
+        let resource = BusId::Uart(0);
 
-        assert_eq!(locks.try_acquire(bus, owner.clone()), Ok(()));
-        assert_eq!(locks.try_acquire(bus, owner), Ok(()));
+        let first = locks.try_acquire(resource, owner.clone()).unwrap();
+        let second = locks.try_acquire(resource, owner).unwrap();
+        assert_eq!(first, second);
     }
 
     #[test]
-    fn another_client_cannot_take_a_held_bus() {
-        let locks = LockTable::new();
-        let owner = client(10);
-        let contender = client(20);
-        let bus = BusId::I2c(1);
-
-        assert_eq!(locks.try_acquire(bus, owner.clone()), Ok(()));
-        assert_eq!(locks.try_acquire(bus, contender), Err(owner));
-    }
-
-    #[test]
-    fn non_owner_release_does_not_unlock_the_bus() {
+    fn another_client_cannot_take_a_held_resource() {
         let locks = LockTable::new();
         let owner = client(10);
         let contender = client(20);
-        let bus = BusId::Gpio(17);
+        let resource = BusId::I2c(1);
 
-        assert_eq!(locks.try_acquire(bus, owner.clone()), Ok(()));
-        assert!(!locks.release_with(bus, &contender, || {}));
-        assert_eq!(locks.try_acquire(bus, contender), Err(owner));
+        assert!(locks.try_acquire(resource, owner.clone()).is_ok());
+        assert_eq!(locks.try_acquire(resource, contender), Err(owner));
     }
 
     #[test]
-    fn reconnect_from_same_process_is_a_distinct_lock_owner() {
+    fn reconnect_from_same_process_is_a_distinct_owner() {
         let locks = LockTable::new();
         let old_session = session(10, 1);
         let new_session = session(10, 2);
-        let bus = BusId::Uart(0);
+        let resource = BusId::Uart(0);
 
-        assert_eq!(locks.try_acquire(bus, old_session.clone()), Ok(()));
+        let lease = locks
+            .try_acquire(resource, old_session.clone())
+            .unwrap();
         assert_eq!(
-            locks.try_acquire(bus, new_session),
-            Err(old_session.clone())
+            locks.try_acquire(resource, new_session),
+            Err(old_session)
         );
-        assert!(locks.release_with(bus, &old_session, || {}));
+        assert!(locks.release_with(&lease, || {}));
     }
 
     #[test]
-    fn non_owner_release_does_not_run_cleanup() {
+    fn stale_lease_cannot_release_a_new_generation() {
         let locks = LockTable::new();
-        let owner = client(10);
-        let contender = client(20);
-        let bus = BusId::I2c(1);
+        let first_owner = client(10);
+        let next_owner = client(20);
+        let resource = BusId::Gpio(17);
+        let stale = locks.try_acquire(resource, first_owner).unwrap();
+        assert!(locks.release_with(&stale, || {}));
+
+        let current = locks.try_acquire(resource, next_owner).unwrap();
+        let mut cleanup_ran = false;
+        assert!(!locks.release_with(&stale, || cleanup_ran = true));
+        assert!(!cleanup_ran);
+        assert!(locks.release_with(&current, || {}));
+    }
+
+    #[test]
+    fn release_runs_cleanup_before_unlock() {
+        let locks = LockTable::new();
+        let resource = BusId::I2c(1);
+        let lease = locks.try_acquire(resource, client(10)).unwrap();
         let mut cleanup_ran = false;
 
-        assert_eq!(locks.try_acquire(bus, owner.clone()), Ok(()));
-        assert!(!locks.release_with(bus, &contender, || cleanup_ran = true));
-        assert!(!cleanup_ran);
-        assert_eq!(locks.try_acquire(bus, contender), Err(owner));
-    }
-
-    #[test]
-    fn disconnect_cleanup_releases_every_bus_owned_by_the_client() {
-        let locks = LockTable::new();
-        let disconnected = client(10);
-        let next_client = client(20);
-        let held = [BusId::Gpio(6), BusId::Spi(0, 0), BusId::Uart(0)];
-
-        for bus in held {
-            assert_eq!(locks.try_acquire(bus, disconnected.clone()), Ok(()));
-        }
-        for bus in held {
-            assert!(locks.release_with(bus, &disconnected, || {}));
-        }
-        for bus in held {
-            assert_eq!(locks.try_acquire(bus, next_client.clone()), Ok(()));
-        }
+        assert!(locks.release_with(&lease, || cleanup_ran = true));
+        assert!(cleanup_ran);
+        assert!(locks.try_acquire(resource, client(20)).is_ok());
     }
 }
