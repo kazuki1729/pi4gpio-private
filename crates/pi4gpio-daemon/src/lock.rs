@@ -28,7 +28,6 @@ impl ResourceLease {
     pub fn resource(&self) -> BusId {
         self.resource
     }
-
 }
 
 pub struct LockTable {
@@ -135,13 +134,8 @@ mod tests {
         let new_session = session(10, 2);
         let resource = BusId::Uart(0);
 
-        let lease = locks
-            .try_acquire(resource, old_session.clone())
-            .unwrap();
-        assert_eq!(
-            locks.try_acquire(resource, new_session),
-            Err(old_session)
-        );
+        let lease = locks.try_acquire(resource, old_session.clone()).unwrap();
+        assert_eq!(locks.try_acquire(resource, new_session), Err(old_session));
         assert!(locks.release_with(&lease, || {}));
     }
 

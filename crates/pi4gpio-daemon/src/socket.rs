@@ -732,12 +732,7 @@ mod tests {
             .lock()
             .unwrap()
             .insert(0, DropProbe(Arc::clone(&drops)));
-        assert!(!release_owned_bus(
-            &locks,
-            &handles,
-            &mut stale_held,
-            bus,
-        ));
+        assert!(!release_owned_bus(&locks, &handles, &mut stale_held, bus,));
 
         assert_eq!(drops.load(Ordering::SeqCst), 0);
         assert!(handles.uart.lock().unwrap().contains_key(&0));
