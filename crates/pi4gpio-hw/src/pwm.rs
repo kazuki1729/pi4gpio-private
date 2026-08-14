@@ -85,8 +85,8 @@ impl PwmConfig {
             return Err(PwmError::InvalidDutyPpm(duty_ppm));
         }
         let period_ns = 1_000_000_000 / frequency_hz;
-        let duty_cycle_ns = ((period_ns as u128 * duty_ppm as u128)
-            / DUTY_SCALE_PPM as u128) as u64;
+        let duty_cycle_ns =
+            ((period_ns as u128 * duty_ppm as u128) / DUTY_SCALE_PPM as u128) as u64;
         Self::new(period_ns, duty_cycle_ns, polarity)
     }
 
@@ -121,20 +121,13 @@ pub enum PwmError {
     #[error("PWM period must be greater than zero")]
     ZeroPeriod,
     #[error("PWM duty cycle {duty_cycle_ns} ns exceeds period {period_ns} ns")]
-    DutyExceedsPeriod {
-        duty_cycle_ns: u64,
-        period_ns: u64,
-    },
+    DutyExceedsPeriod { duty_cycle_ns: u64, period_ns: u64 },
     #[error("PWM frequency must be in 1..=1000000000 Hz, got {0}")]
     InvalidFrequency(u64),
     #[error("PWM duty must be in 0..={DUTY_SCALE_PPM} ppm, got {0}")]
     InvalidDutyPpm(u32),
     #[error("PWM channel {channel} is outside pwmchip{chip} range 0..{npwm}")]
-    ChannelOutOfRange {
-        chip: u32,
-        channel: u32,
-        npwm: u32,
-    },
+    ChannelOutOfRange { chip: u32, channel: u32, npwm: u32 },
     #[error("PWM channel is not exported: {0}")]
     ChannelNotExported(PathBuf),
     #[error("failed to {operation} {path}: {source}")]
@@ -174,12 +167,10 @@ impl LinuxSysfsPwmBackend {
         let chip_path = self.chip_path();
         let npwm_path = chip_path.join("npwm");
         let value = read_trimmed(&npwm_path)?;
-        let npwm = value
-            .parse::<u32>()
-            .map_err(|_| PwmError::InvalidInteger {
-                path: npwm_path,
-                value,
-            })?;
+        let npwm = value.parse::<u32>().map_err(|_| PwmError::InvalidInteger {
+            path: npwm_path,
+            value,
+        })?;
         if route.channel >= npwm {
             return Err(PwmError::ChannelOutOfRange {
                 chip: self.chip,
@@ -227,11 +218,7 @@ impl PwmBackend for LinuxSysfsPwmBackend {
         self.write_attribute(&channel, "enable", "0")?;
         self.write_attribute(&channel, "duty_cycle", "0")?;
         self.write_attribute(&channel, "polarity", state.config.polarity().as_sysfs())?;
-        self.write_attribute(
-            &channel,
-            "period",
-            &state.config.period_ns().to_string(),
-        )?;
+        self.write_attribute(&channel, "period", &state.config.period_ns().to_string())?;
         self.write_attribute(
             &channel,
             "duty_cycle",
@@ -291,12 +278,8 @@ mod tests {
 
     fn state(enabled: bool) -> PwmState {
         PwmState {
-            config: PwmConfig::from_frequency_duty_ppm(
-                1_000,
-                250_000,
-                PwmPolarity::Normal,
-            )
-            .unwrap(),
+            config: PwmConfig::from_frequency_duty_ppm(1_000, 250_000, PwmPolarity::Normal)
+                .unwrap(),
             enabled,
         }
     }
@@ -334,12 +317,8 @@ mod tests {
 
     #[test]
     fn frequency_and_duty_are_validated_before_backend_access() {
-        let config = PwmConfig::from_frequency_duty_ppm(
-            1_000,
-            250_000,
-            PwmPolarity::Normal,
-        )
-        .unwrap();
+        let config =
+            PwmConfig::from_frequency_duty_ppm(1_000, 250_000, PwmPolarity::Normal).unwrap();
         assert_eq!(config.period_ns(), 1_000_000);
         assert_eq!(config.duty_cycle_ns(), 250_000);
         assert!(matches!(
@@ -370,12 +349,18 @@ mod tests {
         let mut backend = LinuxSysfsPwmBackend::with_root(&root, 7);
 
         backend.apply(route, state(true)).unwrap();
-        assert_eq!(fs::read_to_string(channel.join("period")).unwrap(), "1000000");
+        assert_eq!(
+            fs::read_to_string(channel.join("period")).unwrap(),
+            "1000000"
+        );
         assert_eq!(
             fs::read_to_string(channel.join("duty_cycle")).unwrap(),
             "250000"
         );
-        assert_eq!(fs::read_to_string(channel.join("polarity")).unwrap(), "normal");
+        assert_eq!(
+            fs::read_to_string(channel.join("polarity")).unwrap(),
+            "normal"
+        );
         assert_eq!(fs::read_to_string(channel.join("enable")).unwrap(), "1");
         backend.disable(route).unwrap();
         assert_eq!(fs::read_to_string(channel.join("enable")).unwrap(), "0");
