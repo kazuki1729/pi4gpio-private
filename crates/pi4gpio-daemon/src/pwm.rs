@@ -119,11 +119,7 @@ impl<B: PwmBackend> PwmManager<B> {
             .ok_or(PwmManagerError::StaleHandle)?
     }
 
-    pub fn release(
-        &self,
-        locks: &LockTable,
-        handle: &PwmHandle,
-    ) -> Result<(), PwmManagerError> {
+    pub fn release(&self, locks: &LockTable, handle: &PwmHandle) -> Result<(), PwmManagerError> {
         let released = locks.release_with_result(&handle.lease, || {
             let mut state = self.state.lock().expect("PWM manager mutex poisoned");
             ensure_route(&state.routes, handle)?;
@@ -224,12 +220,7 @@ mod tests {
 
         manager.apply(&locks, &handle, enabled_state()).unwrap();
         assert_eq!(
-            manager
-                .state
-                .lock()
-                .unwrap()
-                .backend
-                .state(handle.route()),
+            manager.state.lock().unwrap().backend.state(handle.route()),
             Some(enabled_state())
         );
 
@@ -246,9 +237,7 @@ mod tests {
             false
         );
         assert!(manager.state.lock().unwrap().routes.is_empty());
-        assert!(locks
-            .try_acquire(handle.resource(), client(20))
-            .is_ok());
+        assert!(locks.try_acquire(handle.resource(), client(20)).is_ok());
     }
 
     #[test]
@@ -292,10 +281,7 @@ mod tests {
         let error = manager.release(&locks, &handle).unwrap_err();
 
         assert!(matches!(error, PwmManagerError::Hardware(_)));
-        assert_eq!(
-            locks.try_acquire(handle.resource(), client(20)),
-            Err(owner)
-        );
+        assert_eq!(locks.try_acquire(handle.resource(), client(20)), Err(owner));
         assert_eq!(
             manager.state.lock().unwrap().routes.get(&handle.resource()),
             Some(&handle.route())
