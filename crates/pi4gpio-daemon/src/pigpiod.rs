@@ -275,7 +275,10 @@ mod tests {
         assert_eq!(&response[0..4], &PI_CMD_HP.to_le_bytes());
         assert_eq!(&response[4..8], &12_u32.to_le_bytes());
         assert_eq!(&response[8..12], &1_000_u32.to_le_bytes());
-        assert_eq!(i32::from_le_bytes(response[12..16].try_into().unwrap()), -95);
+        assert_eq!(
+            i32::from_le_bytes(response[12..16].try_into().unwrap()),
+            -95
+        );
     }
 
     #[test]
@@ -289,13 +292,11 @@ mod tests {
             Some(PI_NOT_HPWM_GPIO)
         );
         assert_eq!(
-            PigpiodDecodeError::InvalidFrequency(PI4_HARDWARE_PWM_MAX_HZ + 1)
-                .pigpio_result_code(),
+            PigpiodDecodeError::InvalidFrequency(PI4_HARDWARE_PWM_MAX_HZ + 1).pigpio_result_code(),
             Some(PI_BAD_HPWM_FREQ)
         );
         assert_eq!(
-            PigpiodDecodeError::InvalidDuty(HARDWARE_PWM_DUTY_SCALE + 1)
-                .pigpio_result_code(),
+            PigpiodDecodeError::InvalidDuty(HARDWARE_PWM_DUTY_SCALE + 1).pigpio_result_code(),
             Some(PI_BAD_HPWM_DUTY)
         );
         assert_eq!(
