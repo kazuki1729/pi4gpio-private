@@ -14,6 +14,10 @@ pub const PIGPIOD_HEADER_BYTES: usize = 16;
 pub const HARDWARE_PWM_EXTENSION_BYTES: usize = 4;
 pub const PI4_HARDWARE_PWM_MAX_HZ: u32 = 187_500_000;
 pub const HARDWARE_PWM_DUTY_SCALE: u32 = 1_000_000;
+pub const PI_BAD_GPIO: i32 = -3;
+pub const PI_NOT_HPWM_GPIO: i32 = -95;
+pub const PI_BAD_HPWM_FREQ: i32 = -96;
+pub const PI_BAD_HPWM_DUTY: i32 = -97;
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct PigpiodFrontend;
@@ -84,6 +88,23 @@ impl PigpiodFrontend {
             },
         }))
     }
+
+    pub fn encode_result(
+        &self,
+        request_frame: &[u8],
+        result: i32,
+    ) -> Result<[u8; PIGPIOD_HEADER_BYTES], PigpiodDecodeError> {
+        if request_frame.len() < PIGPIOD_HEADER_BYTES {
+            return Err(PigpiodDecodeError::TruncatedHeader {
+                actual: request_frame.len(),
+            });
+        }
+
+        let mut response = [0_u8; PIGPIOD_HEADER_BYTES];
+        response[0..12].copy_from_slice(&request_frame[0..12]);
+        response[12..16].copy_from_slice(&result.to_le_bytes());
+        Ok(response)
+    }
 }
 
 fn word(frame: &[u8], offset: usize) -> u32 {
@@ -110,6 +131,21 @@ pub enum PigpiodDecodeError {
     InvalidFrequency(u32),
     #[error("hardware PWM duty must be 0..={HARDWARE_PWM_DUTY_SCALE}, got {0}")]
     InvalidDuty(u32),
+}
+
+impl PigpiodDecodeError {
+    pub fn pigpio_result_code(&self) -> Option<i32> {
+        match *self {
+            Self::UnsupportedHardwarePwmGpio(gpio) if gpio > 53 => Some(PI_BAD_GPIO),
+            Self::UnsupportedHardwarePwmGpio(_) => Some(PI_NOT_HPWM_GPIO),
+            Self::InvalidFrequency(_) => Some(PI_BAD_HPWM_FREQ),
+            Self::InvalidDuty(_) => Some(PI_BAD_HPWM_DUTY),
+            Self::TruncatedHeader { .. }
+            | Self::UnsupportedCommand(_)
+            | Self::InvalidExtensionLength { .. }
+            | Self::InvalidFrameLength { .. } => None,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -226,6 +262,45 @@ mod tests {
                 HARDWARE_PWM_DUTY_SCALE + 1,
             )),
             Err(PigpiodDecodeError::InvalidDuty(HARDWARE_PWM_DUTY_SCALE + 1))
+        );
+    }
+
+    #[test]
+    fn result_response_echoes_request_header_and_signed_status() {
+        let frame = hardware_pwm_frame(12, 1_000, 250_000);
+        let response = PigpiodFrontend
+            .encode_result(&frame, PI_NOT_HPWM_GPIO)
+            .unwrap();
+
+        assert_eq!(&response[0..4], &PI_CMD_HP.to_le_bytes());
+        assert_eq!(&response[4..8], &12_u32.to_le_bytes());
+        assert_eq!(&response[8..12], &1_000_u32.to_le_bytes());
+        assert_eq!(i32::from_le_bytes(response[12..16].try_into().unwrap()), -95);
+    }
+
+    #[test]
+    fn validation_errors_map_to_official_pigpio_result_codes() {
+        assert_eq!(
+            PigpiodDecodeError::UnsupportedHardwarePwmGpio(54).pigpio_result_code(),
+            Some(PI_BAD_GPIO)
+        );
+        assert_eq!(
+            PigpiodDecodeError::UnsupportedHardwarePwmGpio(17).pigpio_result_code(),
+            Some(PI_NOT_HPWM_GPIO)
+        );
+        assert_eq!(
+            PigpiodDecodeError::InvalidFrequency(PI4_HARDWARE_PWM_MAX_HZ + 1)
+                .pigpio_result_code(),
+            Some(PI_BAD_HPWM_FREQ)
+        );
+        assert_eq!(
+            PigpiodDecodeError::InvalidDuty(HARDWARE_PWM_DUTY_SCALE + 1)
+                .pigpio_result_code(),
+            Some(PI_BAD_HPWM_DUTY)
+        );
+        assert_eq!(
+            PigpiodDecodeError::UnsupportedCommand(5).pigpio_result_code(),
+            None
         );
     }
 }
