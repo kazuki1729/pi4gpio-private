@@ -1,0 +1,298 @@
+//! Internal command model separated from the native wire representation.
+//!
+//! Protocol frontends translate into these types before resource acquisition.
+//! This keeps future native and pigpiod-compatible frontends from duplicating
+//! hardware dispatch rules.
+
+use crate::lock::BusId;
+use crate::protocol::{BusRef, Operation, PullWire, Request};
+use thiserror::Error;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Command {
+    Hello {
+        protocol_versions: Vec<u16>,
+        requested_capabilities: Vec<String>,
+    },
+    Release {
+        resource: BusId,
+    },
+    Hardware(HardwareCommand),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum HardwareCommand {
+    Gpio {
+        pin: u32,
+        action: GpioAction,
+    },
+    I2c {
+        bus: u8,
+        addr: u8,
+        action: I2cAction,
+    },
+    Spi {
+        bus: u8,
+        chip_select: u8,
+        action: SpiAction,
+    },
+    Uart {
+        port: u8,
+        baud_rate: u32,
+        action: UartAction,
+    },
+}
+
+impl HardwareCommand {
+    pub fn resource(&self) -> BusId {
+        match *self {
+            Self::Gpio { pin, .. } => BusId::Gpio(pin),
+            Self::I2c { bus, .. } => BusId::I2c(bus),
+            Self::Spi {
+                bus, chip_select, ..
+            } => BusId::Spi(bus, chip_select),
+            Self::Uart { port, .. } => BusId::Uart(port),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pull {
+    None,
+    Up,
+    Down,
+}
+
+impl From<PullWire> for Pull {
+    fn from(value: PullWire) -> Self {
+        match value {
+            PullWire::None => Self::None,
+            PullWire::Up => Self::Up,
+            PullWire::Down => Self::Down,
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum GpioAction {
+    Read {
+        pull: Pull,
+    },
+    Write {
+        value: bool,
+    },
+    WatchEdges {
+        pre_pulse_low_ms: Option<u64>,
+        max_events: usize,
+        timeout_ms: u64,
+        pull: Pull,
+    },
+    WatchEdgesPolled {
+        pre_pulse_low_ms: Option<u64>,
+        budget_ms: u64,
+        idle_timeout_us: u64,
+        glitch_filter_us: u64,
+        pull: Pull,
+    },
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum I2cAction {
+    Read { length: usize },
+    Write { data: Vec<u8> },
+    WriteRead { data: Vec<u8>, length: usize },
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum SpiAction {
+    Transfer { data: Vec<u8> },
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum UartAction {
+    Read { length: usize },
+    Write { data: Vec<u8> },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EdgeEvent {
+    pub timestamp_ns: u64,
+    pub rising: bool,
+}
+
+#[derive(Debug, Error, PartialEq, Eq)]
+#[error("{0}")]
+pub struct CommandError(String);
+
+impl TryFrom<Request> for Command {
+    type Error = CommandError;
+
+    fn try_from(request: Request) -> Result<Self, Self::Error> {
+        request.validate().map_err(CommandError)?;
+
+        match (request.bus, request.op) {
+            (
+                None,
+                Operation::Hello {
+                    protocol_versions,
+                    requested_capabilities,
+                },
+            ) => Ok(Self::Hello {
+                protocol_versions,
+                requested_capabilities,
+            }),
+            (Some(bus), Operation::Release) => Ok(Self::Release {
+                resource: BusId::from(&bus),
+            }),
+            (Some(BusRef::Gpio { pin }), Operation::Read { pull }) => {
+                Ok(Self::Hardware(HardwareCommand::Gpio {
+                    pin,
+                    action: GpioAction::Read { pull: pull.into() },
+                }))
+            }
+            (Some(BusRef::Gpio { pin }), Operation::Write { value }) => {
+                Ok(Self::Hardware(HardwareCommand::Gpio {
+                    pin,
+                    action: GpioAction::Write { value },
+                }))
+            }
+            (
+                Some(BusRef::Gpio { pin }),
+                Operation::WatchEdges {
+                    pre_pulse_low_ms,
+                    max_events,
+                    timeout_ms,
+                    pull,
+                },
+            ) => Ok(Self::Hardware(HardwareCommand::Gpio {
+                pin,
+                action: GpioAction::WatchEdges {
+                    pre_pulse_low_ms,
+                    max_events,
+                    timeout_ms,
+                    pull: pull.into(),
+                },
+            })),
+            (
+                Some(BusRef::Gpio { pin }),
+                Operation::WatchEdgesPolled {
+                    pre_pulse_low_ms,
+                    budget_ms,
+                    idle_timeout_us,
+                    glitch_filter_us,
+                    pull,
+                },
+            ) => Ok(Self::Hardware(HardwareCommand::Gpio {
+                pin,
+                action: GpioAction::WatchEdgesPolled {
+                    pre_pulse_low_ms,
+                    budget_ms,
+                    idle_timeout_us,
+                    glitch_filter_us,
+                    pull: pull.into(),
+                },
+            })),
+            (Some(BusRef::I2c { bus, addr }), Operation::ReadBytes { length }) => {
+                Ok(Self::Hardware(HardwareCommand::I2c {
+                    bus,
+                    addr,
+                    action: I2cAction::Read { length },
+                }))
+            }
+            (Some(BusRef::I2c { bus, addr }), Operation::WriteBytes { data }) => {
+                Ok(Self::Hardware(HardwareCommand::I2c {
+                    bus,
+                    addr,
+                    action: I2cAction::Write { data },
+                }))
+            }
+            (Some(BusRef::I2c { bus, addr }), Operation::WriteReadBytes { data, length }) => {
+                Ok(Self::Hardware(HardwareCommand::I2c {
+                    bus,
+                    addr,
+                    action: I2cAction::WriteRead { data, length },
+                }))
+            }
+            (Some(BusRef::Spi { bus, chip_select }), Operation::Transfer { data }) => {
+                Ok(Self::Hardware(HardwareCommand::Spi {
+                    bus,
+                    chip_select,
+                    action: SpiAction::Transfer { data },
+                }))
+            }
+            (Some(BusRef::Uart { port, baud_rate }), Operation::ReadBytes { length }) => {
+                Ok(Self::Hardware(HardwareCommand::Uart {
+                    port,
+                    baud_rate,
+                    action: UartAction::Read { length },
+                }))
+            }
+            (Some(BusRef::Uart { port, baud_rate }), Operation::WriteBytes { data }) => {
+                Ok(Self::Hardware(HardwareCommand::Uart {
+                    port,
+                    baud_rate,
+                    action: UartAction::Write { data },
+                }))
+            }
+            _ => Err(CommandError(
+                "validated request could not be translated".to_string(),
+            )),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn command(json: &str) -> Result<Command, CommandError> {
+        let request: Request = serde_json::from_str(json).expect("request fixture must parse");
+        request.try_into()
+    }
+
+    #[test]
+    fn hello_remains_bus_free() {
+        assert_eq!(
+            command(
+                r#"{"op":{"hello":{"protocol_versions":[1],"requested_capabilities":["gpio.read"]}}}"#
+            ),
+            Ok(Command::Hello {
+                protocol_versions: vec![1],
+                requested_capabilities: vec!["gpio.read".to_string()],
+            })
+        );
+    }
+
+    #[test]
+    fn gpio_request_becomes_typed_command() {
+        assert_eq!(
+            command(r#"{"bus":{"type":"gpio","pin":17},"op":{"read":{"pull":"up"}}}"#),
+            Ok(Command::Hardware(HardwareCommand::Gpio {
+                pin: 17,
+                action: GpioAction::Read { pull: Pull::Up },
+            }))
+        );
+    }
+
+    #[test]
+    fn release_carries_only_the_lock_resource() {
+        assert_eq!(
+            command(r#"{"bus":{"type":"i2c","bus":1,"addr":118},"op":"release"}"#),
+            Ok(Command::Release {
+                resource: BusId::I2c(1),
+            })
+        );
+    }
+
+    #[test]
+    fn mismatched_wire_operation_is_rejected_before_translation() {
+        let error = command(
+            r#"{"bus":{"type":"spi","bus":0,"chip_select":0},"op":{"read":{"pull":"none"}}}"#,
+        )
+        .expect_err("mismatched command must fail");
+        assert_eq!(
+            error.to_string(),
+            "this operation is not supported for the selected bus"
+        );
+    }
+}

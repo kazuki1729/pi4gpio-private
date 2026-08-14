@@ -1,9 +1,12 @@
 //! Local Unix-domain socket server.
 
 use crate::client::ClientId;
+use crate::command::{
+    Command, EdgeEvent, GpioAction, HardwareCommand, I2cAction, Pull, SpiAction, UartAction,
+};
 use crate::config::Config;
 use crate::lock::{BusId, LockTable};
-use crate::protocol::{BusRef, EdgeEventWire, Operation, PullWire, Request, Response};
+use crate::protocol::{EdgeEventWire, Request, Response};
 use pi4gpio_hw::gpio::{GpioChip, Level, PullMode};
 use pi4gpio_hw::gpio_watch::{monotonic_now_ns, EdgeWatcher};
 use pi4gpio_hw::i2c::I2cBus;
@@ -179,13 +182,16 @@ async fn process_requests(
             continue;
         }
 
-        let response = match serde_json::from_str::<Request>(&line) {
-            Ok(request) => {
+        let response = match serde_json::from_str::<Request>(&line)
+            .map_err(|error| error.to_string())
+            .and_then(|request| Command::try_from(request).map_err(|error| error.to_string()))
+        {
+            Ok(command) => {
                 let peripherals = Arc::clone(peripherals);
                 let client_id = client_id.clone();
                 let mut held = std::mem::take(held_buses);
                 let (response, held) = tokio::task::spawn_blocking(move || {
-                    let response = dispatch(&request, &client_id, &peripherals, &mut held);
+                    let response = dispatch(&command, &client_id, &peripherals, &mut held);
                     (response, held)
                 })
                 .await
@@ -206,39 +212,34 @@ async fn process_requests(
 }
 
 fn dispatch(
-    request: &Request,
+    command: &Command,
     client_id: &ClientId,
     peripherals: &Peripherals,
     held_buses: &mut HashSet<BusId>,
 ) -> Response {
-    if let Err(error) = request.validate() {
-        return Response::malformed(&error);
-    }
-
-    if let Operation::Hello {
+    if let Command::Hello {
         protocol_versions,
         requested_capabilities,
-    } = &request.op
+    } = command
     {
         return Response::hello(protocol_versions, requested_capabilities);
     }
 
-    let bus_ref = request
-        .bus
-        .as_ref()
-        .expect("validated hardware request must contain bus");
-    let bus: BusId = bus_ref.into();
-
-    if matches!(request.op, Operation::Release) {
+    if let Command::Release { resource } = command {
         release_owned_bus(
             &peripherals.locks,
             &peripherals.handles,
             client_id,
             held_buses,
-            bus,
+            *resource,
         );
         return Response::ok();
     }
+
+    let Command::Hardware(hardware) = command else {
+        unreachable!("hello and release commands returned before hardware dispatch")
+    };
+    let bus = hardware.resource();
 
     if !held_buses.contains(&bus) {
         match peripherals.locks.try_acquire(bus, client_id.clone()) {
@@ -249,15 +250,21 @@ fn dispatch(
         }
     }
 
-    match bus_ref {
-        BusRef::Gpio { pin } => handle_gpio(*pin, &request.op, &peripherals.gpio),
-        BusRef::I2c { bus, addr } => handle_i2c(*bus, *addr, &request.op, &peripherals.handles.i2c),
-        BusRef::Spi { bus, chip_select } => {
-            handle_spi(*bus, *chip_select, &request.op, &peripherals.handles.spi)
+    match hardware {
+        HardwareCommand::Gpio { pin, action } => handle_gpio(*pin, action, &peripherals.gpio),
+        HardwareCommand::I2c { bus, addr, action } => {
+            handle_i2c(*bus, *addr, action, &peripherals.handles.i2c)
         }
-        BusRef::Uart { port, baud_rate } => {
-            handle_uart(*port, *baud_rate, &request.op, &peripherals.handles.uart)
-        }
+        HardwareCommand::Spi {
+            bus,
+            chip_select,
+            action,
+        } => handle_spi(*bus, *chip_select, action, &peripherals.handles.spi),
+        HardwareCommand::Uart {
+            port,
+            baud_rate,
+            action,
+        } => handle_uart(*port, *baud_rate, action, &peripherals.handles.uart),
     }
 }
 
@@ -276,24 +283,36 @@ fn release_owned_bus<I, S, U>(
     })
 }
 
-fn pull_mode_from_wire(pull: PullWire) -> PullMode {
+fn pull_mode(pull: Pull) -> PullMode {
     match pull {
-        PullWire::None => PullMode::None,
-        PullWire::Up => PullMode::Up,
-        PullWire::Down => PullMode::Down,
+        Pull::None => PullMode::None,
+        Pull::Up => PullMode::Up,
+        Pull::Down => PullMode::Down,
     }
 }
 
-fn handle_gpio(pin: u32, op: &Operation, gpio: &Mutex<GpioChip>) -> Response {
-    match op {
-        Operation::Read { .. } | Operation::Write { .. } => {
+fn edge_response(events: Vec<EdgeEvent>) -> Response {
+    Response::edges(
+        events
+            .into_iter()
+            .map(|event| EdgeEventWire {
+                timestamp_ns: event.timestamp_ns,
+                rising: event.rising,
+            })
+            .collect(),
+    )
+}
+
+fn handle_gpio(pin: u32, action: &GpioAction, gpio: &Mutex<GpioChip>) -> Response {
+    match action {
+        GpioAction::Read { .. } | GpioAction::Write { .. } => {
             let mut chip = gpio.lock().expect("gpio mutex poisoned");
-            let result = match op {
-                Operation::Read { pull } => chip
-                    .claim_input(pin, pull_mode_from_wire(*pull))
+            let result = match action {
+                GpioAction::Read { pull } => chip
+                    .claim_input(pin, pull_mode(*pull))
                     .and_then(|()| chip.read(pin))
                     .map(|level| level == Level::High),
-                Operation::Write { value } => {
+                GpioAction::Write { value } => {
                     let level = if *value { Level::High } else { Level::Low };
                     chip.claim_output(pin)
                         .and_then(|()| chip.write(pin, level))
@@ -306,7 +325,7 @@ fn handle_gpio(pin: u32, op: &Operation, gpio: &Mutex<GpioChip>) -> Response {
                 Err(err) => Response::hw_error(&err.to_string()),
             }
         }
-        Operation::WatchEdges {
+        GpioAction::WatchEdges {
             pre_pulse_low_ms,
             max_events,
             timeout_ms,
@@ -319,7 +338,7 @@ fn handle_gpio(pin: u32, op: &Operation, gpio: &Mutex<GpioChip>) -> Response {
             *pull,
             gpio,
         ),
-        Operation::WatchEdgesPolled {
+        GpioAction::WatchEdgesPolled {
             pre_pulse_low_ms,
             budget_ms,
             idle_timeout_us,
@@ -334,14 +353,6 @@ fn handle_gpio(pin: u32, op: &Operation, gpio: &Mutex<GpioChip>) -> Response {
             *pull,
             gpio,
         ),
-        Operation::ReadBytes { .. }
-        | Operation::WriteBytes { .. }
-        | Operation::WriteReadBytes { .. }
-        | Operation::Transfer { .. }
-        | Operation::Hello { .. } => {
-            Response::malformed("byte operations are not valid for a GPIO bus")
-        }
-        Operation::Release => unreachable!("Release is handled before dispatch"),
     }
 }
 
@@ -351,7 +362,7 @@ fn handle_watch_edges(
     pre_pulse_low_ms: Option<u64>,
     max_events: usize,
     timeout_ms: u64,
-    pull: PullWire,
+    pull: Pull,
     gpio: &Mutex<GpioChip>,
 ) -> Response {
     if let Some(ms) = pre_pulse_low_ms {
@@ -366,12 +377,12 @@ fn handle_watch_edges(
         std::thread::sleep(Duration::from_millis(ms));
     }
 
-    let watcher = EdgeWatcher::open(GPIOCHIP_PATH, pin, pull_mode_from_wire(pull));
+    let watcher = EdgeWatcher::open(GPIOCHIP_PATH, pin, pull_mode(pull));
     match watcher.and_then(|mut w| w.wait_events(Duration::from_millis(timeout_ms), max_events)) {
-        Ok(events) => Response::edges(
+        Ok(events) => edge_response(
             events
                 .into_iter()
-                .map(|e| EdgeEventWire {
+                .map(|e| EdgeEvent {
                     timestamp_ns: e.timestamp_ns,
                     rising: e.rising,
                 })
@@ -387,7 +398,7 @@ fn handle_watch_edges_polled(
     budget_ms: u64,
     idle_timeout_us: u64,
     glitch_filter_us: u64,
-    pull: PullWire,
+    pull: Pull,
     gpio: &Mutex<GpioChip>,
 ) -> Response {
     let mut chip = gpio.lock().expect("gpio mutex poisoned");
@@ -404,7 +415,7 @@ fn handle_watch_edges_polled(
         chip = gpio.lock().expect("gpio mutex poisoned");
     }
 
-    if let Err(err) = chip.claim_input(pin, pull_mode_from_wire(pull)) {
+    if let Err(err) = chip.claim_input(pin, pull_mode(pull)) {
         return Response::hw_error(&err.to_string());
     }
 
@@ -412,7 +423,7 @@ fn handle_watch_edges_polled(
     let idle_timeout = Duration::from_micros(idle_timeout_us);
     let glitch_filter = Duration::from_micros(glitch_filter_us);
     let mut idle_deadline = Instant::now() + idle_timeout;
-    let mut events: Vec<EdgeEventWire> = Vec::new();
+    let mut events: Vec<EdgeEvent> = Vec::new();
     let mut edge_filter = PolledEdgeFilter::new(glitch_filter);
 
     loop {
@@ -430,7 +441,7 @@ fn handle_watch_edges_polled(
         }
     }
 
-    Response::edges(events)
+    edge_response(events)
 }
 
 struct PolledEdgeFilter {
@@ -448,7 +459,7 @@ impl PolledEdgeFilter {
         }
     }
 
-    fn observe(&mut self, level: Level, now: Instant, timestamp_ns: u64) -> Option<EdgeEventWire> {
+    fn observe(&mut self, level: Level, now: Instant, timestamp_ns: u64) -> Option<EdgeEvent> {
         let Some(accepted) = self.accepted else {
             self.accepted = Some(level);
             return None;
@@ -459,7 +470,7 @@ impl PolledEdgeFilter {
         }
         if self.minimum_stable.is_zero() {
             self.accepted = Some(level);
-            return Some(EdgeEventWire {
+            return Some(EdgeEvent {
                 timestamp_ns,
                 rising: level == Level::High,
             });
@@ -470,7 +481,7 @@ impl PolledEdgeFilter {
                 if now.duration_since(since) >= self.minimum_stable {
                     self.accepted = Some(level);
                     self.candidate = None;
-                    Some(EdgeEventWire {
+                    Some(EdgeEvent {
                         timestamp_ns: edge_timestamp_ns,
                         rising: level == Level::High,
                     })
@@ -486,7 +497,7 @@ impl PolledEdgeFilter {
     }
 }
 
-fn handle_i2c(bus_num: u8, addr: u8, op: &Operation, i2c: &Mutex<I2cBuses>) -> Response {
+fn handle_i2c(bus_num: u8, addr: u8, action: &I2cAction, i2c: &Mutex<I2cBuses>) -> Response {
     let mut buses = i2c.lock().expect("i2c mutex poisoned");
     let bus = match buses.entry(bus_num) {
         Entry::Occupied(entry) => entry.into_mut(),
@@ -496,38 +507,34 @@ fn handle_i2c(bus_num: u8, addr: u8, op: &Operation, i2c: &Mutex<I2cBuses>) -> R
         },
     };
 
-    match op {
-        Operation::ReadBytes { length } => {
+    match action {
+        I2cAction::Read { length } => {
             let mut buf = vec![0u8; *length];
             match bus.read(addr, &mut buf) {
                 Ok(()) => Response::bytes(buf),
                 Err(err) => Response::hw_error(&err.to_string()),
             }
         }
-        Operation::WriteBytes { data } => match bus.write(addr, data) {
+        I2cAction::Write { data } => match bus.write(addr, data) {
             Ok(()) => Response::ok(),
             Err(err) => Response::hw_error(&err.to_string()),
         },
-        Operation::WriteReadBytes { data, length } => {
+        I2cAction::WriteRead { data, length } => {
             let mut buf = vec![0u8; *length];
             match bus.write_read(addr, data, &mut buf) {
                 Ok(()) => Response::bytes(buf),
                 Err(err) => Response::hw_error(&err.to_string()),
             }
         }
-        Operation::Read { .. }
-        | Operation::Write { .. }
-        | Operation::Transfer { .. }
-        | Operation::WatchEdges { .. }
-        | Operation::WatchEdgesPolled { .. }
-        | Operation::Hello { .. } => {
-            Response::malformed("this operation is not valid for an I2C bus")
-        }
-        Operation::Release => unreachable!("Release is handled before dispatch"),
     }
 }
 
-fn handle_spi(bus_num: u8, chip_select: u8, op: &Operation, spi: &Mutex<SpiDevices>) -> Response {
+fn handle_spi(
+    bus_num: u8,
+    chip_select: u8,
+    action: &SpiAction,
+    spi: &Mutex<SpiDevices>,
+) -> Response {
     let mut devices = spi.lock().expect("spi mutex poisoned");
     let device = match devices.entry((bus_num, chip_select)) {
         Entry::Occupied(entry) => entry.into_mut(),
@@ -537,29 +544,18 @@ fn handle_spi(bus_num: u8, chip_select: u8, op: &Operation, spi: &Mutex<SpiDevic
         },
     };
 
-    match op {
-        Operation::Transfer { data } => {
+    match action {
+        SpiAction::Transfer { data } => {
             let mut rx = vec![0u8; data.len()];
             match device.transfer(data, &mut rx) {
                 Ok(()) => Response::bytes(rx),
                 Err(err) => Response::hw_error(&err.to_string()),
             }
         }
-        Operation::Read { .. }
-        | Operation::Write { .. }
-        | Operation::ReadBytes { .. }
-        | Operation::WriteBytes { .. }
-        | Operation::WriteReadBytes { .. }
-        | Operation::WatchEdges { .. }
-        | Operation::WatchEdgesPolled { .. }
-        | Operation::Hello { .. } => {
-            Response::malformed("this operation is not valid for an SPI bus")
-        }
-        Operation::Release => unreachable!("Release is handled before dispatch"),
     }
 }
 
-fn handle_uart(port: u8, baud_rate: u32, op: &Operation, uart: &Mutex<UartPorts>) -> Response {
+fn handle_uart(port: u8, baud_rate: u32, action: &UartAction, uart: &Mutex<UartPorts>) -> Response {
     let mut ports = uart.lock().expect("uart mutex poisoned");
     let device_path = format!("/dev/ttyS{port}");
     let opened = match ports.entry(port) {
@@ -570,28 +566,18 @@ fn handle_uart(port: u8, baud_rate: u32, op: &Operation, uart: &Mutex<UartPorts>
         },
     };
 
-    match op {
-        Operation::ReadBytes { length } => {
+    match action {
+        UartAction::Read { length } => {
             let mut buf = vec![0u8; *length];
             match opened.read(&mut buf) {
                 Ok(n) => Response::bytes(buf[..n].to_vec()),
                 Err(err) => Response::hw_error(&err.to_string()),
             }
         }
-        Operation::WriteBytes { data } => match opened.write(data) {
+        UartAction::Write { data } => match opened.write(data) {
             Ok(_) => Response::ok(),
             Err(err) => Response::hw_error(&err.to_string()),
         },
-        Operation::Read { .. }
-        | Operation::Write { .. }
-        | Operation::WriteReadBytes { .. }
-        | Operation::Transfer { .. }
-        | Operation::WatchEdges { .. }
-        | Operation::WatchEdgesPolled { .. }
-        | Operation::Hello { .. } => {
-            Response::malformed("this operation is not valid for a UART bus")
-        }
-        Operation::Release => unreachable!("Release is handled before dispatch"),
     }
 }
 
