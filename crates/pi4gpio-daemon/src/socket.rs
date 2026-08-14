@@ -50,7 +50,7 @@ impl<I, S, U> Default for PeripheralHandles<I, S, U> {
 impl<I, S, U> PeripheralHandles<I, S, U> {
     fn close(&self, bus: BusId) -> bool {
         match bus {
-            BusId::Gpio(_) => false,
+            BusId::Gpio(_) | BusId::Pwm { .. } => false,
             BusId::I2c(bus) => self
                 .i2c
                 .lock()

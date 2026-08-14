@@ -73,7 +73,7 @@ BCM2711 registerへ直接アクセスするbackendは、clock・channel競合、
 
 1. [x] backend contract、fake backend、sysfs backendを実装する。
 2. [x] Pi 4のGPIOと2 channelの対応を事前検証する。
-3. [ ] daemonのresource leaseとPWM handleを統合する。
+3. [x] daemonのresource leaseとPWM handleを統合する。
 4. [ ] 30日検証環境から分離した実機channelと測定器を確定する。
 5. [ ] overlay、export、権限、safe-state配備手順をPrivate運用正本へ追加する。
 6. [ ] logic analyzerで要求値と実測値を比較する。
