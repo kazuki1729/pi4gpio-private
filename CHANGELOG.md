@@ -4,6 +4,8 @@
 
 - Added bus-free native protocol version and capability negotiation without changing existing version 1 hardware requests.
 - Added a machine-readable pigpiod command support matrix that makes no compatibility claim until conformance tests exist.
+- Added a typed internal command model while preserving the native protocol version 1 wire format.
+- Added a deterministic, hardware-free GPIO timeline compiler and scheduler foundation for later PWM and waveform work; no new runtime capability is exposed yet.
 
 ## 0.1.2 - 2026-07-29
 
