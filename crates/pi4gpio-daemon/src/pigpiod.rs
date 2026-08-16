@@ -600,7 +600,10 @@ mod tests {
             0
         );
         assert_eq!(response_result_code(&Response::value(true), PI_CMD_READ), 1);
-        assert_eq!(response_result_code(&Response::value(true), PI_CMD_WRITE), 0);
+        assert_eq!(
+            response_result_code(&Response::value(true), PI_CMD_WRITE),
+            0
+        );
         assert_eq!(response_result_code(&Response::number(7), PI_CMD_MODEG), 7);
         assert_eq!(
             response_result_code(&Response::locked_by("another-client"), PI_CMD_HP),
