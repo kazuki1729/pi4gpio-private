@@ -174,6 +174,10 @@ impl GpioChip {
             Level::Low
         })
     }
+
+    pub fn read_bank_1(&self) -> u32 {
+        unsafe { self.read_reg(GPLEV0) }
+    }
 }
 
 impl Drop for GpioChip {

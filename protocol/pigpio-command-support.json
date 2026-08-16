@@ -4,6 +4,7 @@
   "compatibility_claim": "none",
   "statuses": [
     "not_implemented",
+    "transport_foundation",
     "implemented",
     "conformant"
   ],
@@ -20,6 +21,10 @@
     {"name": "TICK", "number": 16, "status": "implemented", "test": "crates/pi4gpio-daemon/src/pigpiod.rs::tests::read_only_query_commands_ignore_header_parameters"},
     {"name": "HWVER", "number": 17, "status": "implemented", "test": "crates/pi4gpio-daemon/src/pigpiod.rs::tests::read_only_query_commands_ignore_header_parameters"},
     {"name": "NO", "number": 18, "status": "not_implemented", "test": null},
-    {"name": "HP", "number": 86, "status": "implemented", "test": "crates/pi4gpio-daemon/src/pigpiod.rs::tests::command_86_fixture_translates_to_shared_pwm_command"}
+    {"name": "NB", "number": 19, "status": "transport_foundation", "test": "crates/pi4gpio-daemon/src/pigpiod.rs::tests::notification_control_commands_translate_to_typed_actions"},
+    {"name": "NP", "number": 20, "status": "transport_foundation", "test": "crates/pi4gpio-daemon/src/pigpiod.rs::tests::notification_control_commands_translate_to_typed_actions"},
+    {"name": "NC", "number": 21, "status": "transport_foundation", "test": "crates/pi4gpio-daemon/src/pigpiod.rs::tests::notification_control_commands_translate_to_typed_actions"},
+    {"name": "HP", "number": 86, "status": "implemented", "test": "crates/pi4gpio-daemon/src/pigpiod.rs::tests::command_86_fixture_translates_to_shared_pwm_command"},
+    {"name": "NOIB", "number": 99, "status": "transport_foundation", "test": "crates/pi4gpio-daemon/src/pigpiod.rs::tests::notification_control_commands_translate_to_typed_actions"}
   ]
 }

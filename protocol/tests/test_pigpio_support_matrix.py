@@ -24,7 +24,7 @@ class PigpioSupportMatrixTest(unittest.TestCase):
             self.assertNotIn(command["number"], numbers)
             names.add(command["name"])
             numbers.add(command["number"])
-            if command["status"] in {"implemented", "conformant"}:
+            if command["status"] != "not_implemented":
                 self.assertIsInstance(command["test"], str)
                 self.assertTrue(command["test"])
 
