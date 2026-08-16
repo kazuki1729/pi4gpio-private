@@ -286,7 +286,9 @@ async fn process_requests(
                     write_result(writer, &header, PI_NO_HANDLE).await?;
                     continue;
                 }
-                Err(NotificationError::BadHandle(_)) => unreachable!("open cannot return bad handle"),
+                Err(NotificationError::BadHandle(_)) => {
+                    unreachable!("open cannot return bad handle")
+                }
             };
             if let Err(error) = write_result(writer, &header, handle as i32).await {
                 let _ = peripherals.notifications.close(handle);
@@ -350,17 +352,8 @@ fn response_result_code(response: &Response, command_number: u32) -> i32 {
 
 fn expected_extension_bytes(command: u32) -> Option<usize> {
     match command {
-        PI_CMD_MODES
-        | PI_CMD_MODEG
-        | PI_CMD_PUD
-        | PI_CMD_READ
-        | PI_CMD_WRITE
-        | PI_CMD_TICK
-        | PI_CMD_HWVER
-        | PI_CMD_NB
-        | PI_CMD_NP
-        | PI_CMD_NC
-        | PI_CMD_NOIB => Some(0),
+        PI_CMD_MODES | PI_CMD_MODEG | PI_CMD_PUD | PI_CMD_READ | PI_CMD_WRITE | PI_CMD_TICK
+        | PI_CMD_HWVER | PI_CMD_NB | PI_CMD_NP | PI_CMD_NC | PI_CMD_NOIB => Some(0),
         PI_CMD_HP => Some(HARDWARE_PWM_EXTENSION_BYTES),
         _ => None,
     }
@@ -759,17 +752,11 @@ mod tests {
             PI_INIT_FAILED
         );
         assert_eq!(
-            response_result_code(
-                &Response::hw_error("notification:no_handle"),
-                PI_CMD_NOIB
-            ),
+            response_result_code(&Response::hw_error("notification:no_handle"), PI_CMD_NOIB),
             PI_NO_HANDLE
         );
         assert_eq!(
-            response_result_code(
-                &Response::hw_error("notification:bad_handle"),
-                PI_CMD_NB
-            ),
+            response_result_code(&Response::hw_error("notification:bad_handle"), PI_CMD_NB),
             PI_BAD_HANDLE
         );
     }

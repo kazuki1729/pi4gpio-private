@@ -387,12 +387,9 @@ fn dispatch(
     }
 
     match hardware {
-        HardwareCommand::Gpio { pin, action } => handle_gpio(
-            *pin,
-            action,
-            &peripherals.gpio,
-            &peripherals.notifications,
-        ),
+        HardwareCommand::Gpio { pin, action } => {
+            handle_gpio(*pin, action, &peripherals.gpio, &peripherals.notifications)
+        }
         HardwareCommand::Pwm { .. } => unreachable!("PWM returned before generic dispatch"),
         HardwareCommand::I2c { bus, addr, action } => {
             handle_i2c(*bus, *addr, action, &peripherals.handles.i2c)
@@ -555,10 +552,8 @@ fn handle_gpio(
                     .map(|level| Response::value(level == Level::High)),
                 GpioAction::Write { value } => {
                     let level = if *value { Level::High } else { Level::Low };
-                    notifications.publish_level(
-                        (monotonic_now_ns() / 1_000) as u32,
-                        chip.read_bank_1(),
-                    );
+                    notifications
+                        .publish_level((monotonic_now_ns() / 1_000) as u32, chip.read_bank_1());
                     chip.claim_output(pin)
                         .and_then(|()| chip.write(pin, level))
                         .map(|()| {

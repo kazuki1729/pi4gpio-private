@@ -199,7 +199,10 @@ mod tests {
         hub.publish_level(40, 1 << 3);
         assert!(receiver.try_recv().is_err());
         hub.close(handle).unwrap();
-        assert_eq!(hub.begin(handle, 1), Err(NotificationError::BadHandle(handle)));
+        assert_eq!(
+            hub.begin(handle, 1),
+            Err(NotificationError::BadHandle(handle))
+        );
     }
 
     #[test]
@@ -209,7 +212,10 @@ mod tests {
         for _ in 0..MAX_NOTIFICATION_HANDLES {
             handles.push(hub.open_in_band().unwrap().0);
         }
-        assert!(matches!(hub.open_in_band(), Err(NotificationError::NoHandle)));
+        assert!(matches!(
+            hub.open_in_band(),
+            Err(NotificationError::NoHandle)
+        ));
         hub.close(handles[7]).unwrap();
         assert_eq!(hub.open_in_band().unwrap().0, handles[7]);
     }
