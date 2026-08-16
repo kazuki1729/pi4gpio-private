@@ -119,3 +119,28 @@ channel as resources. A later privileged component must translate the plan,
 allocate coherent memory, acquire resources atomically, and stop safely on an
 overrun. The main daemon will not gain direct `/dev/mem` access as part of this
 decision. Building or loading that kernel component requires separate review.
+
+## 2026-08-16: Define a versioned kernel DMA helper boundary before a driver
+
+Status: accepted
+
+The first kernel-helper increment is a hardware-free contract and fake adapter.
+Version 1 request and response structures use fixed-width integer fields,
+explicit sizes, zeroed reserved extension fields, and rejection of unknown
+flags. They do not contain pointers, physical addresses, DMA addresses,
+platform-sized integers, enums, bitfields, or assigned ioctl numbers.
+
+Starting a sampling session acquires the PCM pacer, a kernel-assigned DMA
+channel, and GPIO bank 0 read access atomically. Success returns an opaque lease
+identifier and an opaque token for a future read-only ring mapping. Producer
+and acknowledged consumer sequences are observable. A non-monotonic or
+producer-ahead acknowledgement is rejected, ring overrun halts further sample
+production, and an explicit stop preserves the overrun reason.
+
+Stop is idempotent only for the most recently stopped lease. A stale lease can
+never stop a newer session. Closing the future device file must halt sampling
+and release every resource owned by that file. Coherent DMA allocation and
+freeing remain kernel-owned for the same device and lifetime; user space never
+receives a physical or DMA address. Assigning ioctl numbers, implementing the
+kernel component, mapping coherent memory, and translating logical descriptors
+to BCM2711 control blocks require separate review and hardware validation.

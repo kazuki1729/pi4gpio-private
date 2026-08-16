@@ -22,13 +22,14 @@
 - fake samplerによる外部edge、32 bit tick wrap、分割burst、backpressure、consumer切断のhardware非依存試験
 - BCM2711向けhardware非依存DMA sampling plan、5 us既定・PCM pacing、1/2/4/5/8/10 us周期検証、power-of-two有界ring、論理descriptor chain
 - kernel割当DMA channel・PCM pacer・GPIO bank 0 readの宣言的resource要求、32 bit tick導出、明示的overrun/cursor error、fake ring試験
+- version付き固定幅kernel DMA helper contract、zero reserved field・unknown flag拒否、atomic resource lease、opaque read-only mmap token、producer/consumer sequence、overrun停止、idempotent stop、file-close cleanupのfake試験
 - 既定無効かつ`127.0.0.1:8888`固定のcommand 0-4・16・17・19-21・86・99限定pigpiod TCP listener
 - 非allowlist commandの`PI_UNKNOWN_COMMAND`応答、frame異常の明示error、TCP切断時のPWM ownership解放
 
 ## 未完了
 
 - `NotificationSampler`へ接続する外部GPIO input連続観測backend、watchdog/alive/event report、timing受入
-- kernel DMAEngine component、DMA memory割当、論理descriptorからBCM2711 control blockへの変換、resource lease接続、overrun時safe-state runtime
+- kernel DMAEngine component、ioctl番号、coherent DMA memory割当、read-only mmap、論理descriptorからBCM2711 control blockへの変換、実resource lease接続、overrun時safe-state runtime
 - legacy pipe notification command 18と、command 5-15・22以降（86・99を除く）のpigpiod frontend adapter
 - hardware PWMの電気的波形受入と実環境配備
 - DMA waveform backend
