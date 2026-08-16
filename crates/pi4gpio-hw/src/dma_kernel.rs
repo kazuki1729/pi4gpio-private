@@ -574,6 +574,19 @@ mod tests {
     }
 
     #[test]
+    fn rust_layout_matches_the_version_one_c_uapi() {
+        assert_eq!(size_of::<KernelDmaAbiHeader>(), 24);
+        assert_eq!(size_of::<KernelDmaCapabilitiesRequestV1>(), 56);
+        assert_eq!(size_of::<KernelDmaCapabilitiesV1>(), 72);
+        assert_eq!(size_of::<KernelDmaStartRequestV1>(), 80);
+        assert_eq!(size_of::<KernelDmaStartResponseV1>(), 88);
+        assert_eq!(size_of::<KernelDmaLeaseRequestV1>(), 56);
+        assert_eq!(size_of::<KernelDmaAcknowledgeRequestV1>(), 64);
+        assert_eq!(size_of::<KernelDmaStatusV1>(), 88);
+        assert_eq!(size_of::<KernelDmaStopResponseV1>(), 72);
+    }
+
+    #[test]
     fn version_flags_size_and_reserved_fields_are_fail_closed() {
         let helper = FakeKernelDmaHelper::default();
         let mut request = KernelDmaCapabilitiesRequestV1::default();

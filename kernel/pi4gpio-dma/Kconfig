@@ -1,0 +1,9 @@
+config PI4GPIO_BCM2711_DMA_HELPER
+	tristate "Pi4gpio BCM2711 DMA helper compile-only skeleton"
+	depends on OF
+	depends on HAS_DMA
+	depends on ARCH_BCM2835 || COMPILE_TEST
+	help
+	  Compile the non-operational Pi4gpio BCM2711 DMA helper skeleton.
+	  The module deliberately refuses initialization and cannot access
+	  hardware. Runtime support requires a separately reviewed change.

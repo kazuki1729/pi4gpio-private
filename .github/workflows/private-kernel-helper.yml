@@ -1,0 +1,35 @@
+name: Private kernel helperコンパイル確認
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  kernel-helper-contract:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: UAPI layoutを検証
+        run: make -C kernel/pi4gpio-dma uapi-test
+
+      - name: compile-only guardを検証
+        run: python3 -m unittest discover -s kernel/pi4gpio-dma/tests -p 'test_*.py' -v
+
+      - name: generic kernel headersを導入
+        run: sudo apt-get update && sudo apt-get install -y linux-headers-generic
+
+      - name: module skeletonをコンパイル
+        shell: bash
+        run: |
+          kernel_headers="$(find /usr/src -maxdepth 1 -type d -name 'linux-headers-*-generic' -print | sort -V | tail -n 1)"
+          test -n "$kernel_headers"
+          make -C "$kernel_headers" M="$GITHUB_WORKSPACE/kernel/pi4gpio-dma" modules
+          test -f "$GITHUB_WORKSPACE/kernel/pi4gpio-dma/pi4gpio_dma.ko"
+
+      - name: 配布artifactがないことを確認
+        run: test ! -d kernel/pi4gpio-dma/releases

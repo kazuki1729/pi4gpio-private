@@ -134,6 +134,37 @@
       "verification": "公開snapshotとGitHub metadataの禁止表記が0件で、公開testが成功する。"
     },
     {
+      "rule_id": "bcm2711-kernel-dma-helper",
+      "source": {
+        "repository_id": "kazuki1729/pi4gpio-private",
+        "paths": ["kernel/pi4gpio-dma/**", ".github/workflows/private-kernel-helper.yml", "crates/pi4gpio-hw/src/dma_kernel.rs", "docs-private/ADR-0002_BCM2711_DMA_HELPER.md"]
+      },
+      "relation": "validated_by",
+      "triggers": ["uapi_changed", "kernel_skeleton_changed", "resource_model_changed", "kernel_ci_changed", "deployment_boundary_changed"],
+      "targets": [
+        {
+          "kind": "repository_paths",
+          "repository_id": "kazuki1729/pi4gpio-private",
+          "paths": ["README.md", "CHANGELOG.md", "docs/CAPABILITIES.md", "docs/DECISIONS.md", "docs-private/M0_IMPLEMENTATION_STATUS.md", ".public-export-allowlist"],
+          "reason": "C/Rust ABI、compile-only境界、公開対象外のkernel subtree、利用可能性説明を一致させる。"
+        },
+        {
+          "kind": "repository_paths",
+          "repository_id": "kazuki1729/pi4gpio-operations",
+          "paths": ["docs/DECISIONS.md", "docs/APPROVALS.md", "docs/OPERATIONS_MONITORING.md"],
+          "reason": "module load、Device Tree overlay、PCM排他、実機配備へ進む場合だけPrivate運用正本へ反映する。"
+        },
+        {
+          "kind": "repository_paths",
+          "repository_id": "kazuki1729/claudeworks-recovery-ledger",
+          "paths": ["docs/CURRENT_STATUS.md"],
+          "reason": "検証済みPrivate commit、非稼働境界、次の実機依存停止点を記録する。"
+        }
+      ],
+      "required_action": "Rust/C layout parity、module load拒否、privileged runtime API不在、Private workflow、実機・運用・公開非変更を確認する。",
+      "verification": "Rust test、C static assertions、compile-only guard test、generic kernel header module compile、impact map validationが成功する。"
+    },
+    {
       "rule_id": "private-operations-ci",
       "source": {
         "repository_id": "kazuki1729/pi4gpio-private",
