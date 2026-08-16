@@ -5,8 +5,11 @@
 //! explicit SSH port forward; this module never creates a LAN-facing listener.
 
 use crate::client::ClientId;
-use crate::command::{Command, GpioAction, HardwareCommand, Pull, PwmAction, QueryAction};
+use crate::command::{
+    Command, GpioAction, HardwareCommand, NotificationAction, Pull, PwmAction, QueryAction,
+};
 use crate::lock::BusId;
+use crate::notification::{NotificationError, NotificationReport};
 use crate::protocol::Response;
 use crate::socket::{cleanup_client_resources, dispatch_for_client, ClientResources, Peripherals};
 use pi4gpio_hw::gpio::GpioMode;
@@ -25,7 +28,11 @@ pub const PI_CMD_READ: u32 = 3;
 pub const PI_CMD_WRITE: u32 = 4;
 pub const PI_CMD_TICK: u32 = 16;
 pub const PI_CMD_HWVER: u32 = 17;
+pub const PI_CMD_NB: u32 = 19;
+pub const PI_CMD_NP: u32 = 20;
+pub const PI_CMD_NC: u32 = 21;
 pub const PI_CMD_HP: u32 = 86;
+pub const PI_CMD_NOIB: u32 = 99;
 pub const PIGPIOD_HEADER_BYTES: usize = 16;
 pub const HARDWARE_PWM_EXTENSION_BYTES: usize = 4;
 pub const PI4_HARDWARE_PWM_MAX_HZ: u32 = 187_500_000;
@@ -34,6 +41,8 @@ pub const PI_BAD_GPIO: i32 = -3;
 pub const PI_BAD_MODE: i32 = -4;
 pub const PI_BAD_LEVEL: i32 = -5;
 pub const PI_BAD_PUD: i32 = -6;
+pub const PI_NO_HANDLE: i32 = -24;
+pub const PI_BAD_HANDLE: i32 = -25;
 pub const PI_NOT_HPWM_GPIO: i32 = -95;
 pub const PI_BAD_HPWM_FREQ: i32 = -96;
 pub const PI_BAD_HPWM_DUTY: i32 = -97;
@@ -76,6 +85,23 @@ impl PigpiodFrontend {
         match command_number {
             PI_CMD_TICK => return Ok(Command::Query(QueryAction::Tick)),
             PI_CMD_HWVER => return Ok(Command::Query(QueryAction::HardwareRevision)),
+            PI_CMD_NOIB => return Ok(Command::Notification(NotificationAction::OpenInBand)),
+            PI_CMD_NB => {
+                return Ok(Command::Notification(NotificationAction::Begin {
+                    handle: gpio,
+                    bits: parameter,
+                }))
+            }
+            PI_CMD_NP => {
+                return Ok(Command::Notification(NotificationAction::Pause {
+                    handle: gpio,
+                }))
+            }
+            PI_CMD_NC => {
+                return Ok(Command::Notification(NotificationAction::Close {
+                    handle: gpio,
+                }))
+            }
             _ => {}
         }
 
@@ -253,6 +279,24 @@ async fn process_requests(
             }
         };
 
+        if command == Command::Notification(NotificationAction::OpenInBand) {
+            let (handle, receiver) = match peripherals.notifications.open_in_band() {
+                Ok(opened) => opened,
+                Err(NotificationError::NoHandle) => {
+                    write_result(writer, &header, PI_NO_HANDLE).await?;
+                    continue;
+                }
+                Err(NotificationError::BadHandle(_)) => unreachable!("open cannot return bad handle"),
+            };
+            if let Err(error) = write_result(writer, &header, handle as i32).await {
+                let _ = peripherals.notifications.close(handle);
+                return Err(error);
+            }
+            let result = stream_notifications(reader, writer, receiver).await;
+            let _ = peripherals.notifications.close(handle);
+            return result;
+        }
+
         let peripherals = Arc::clone(peripherals);
         let client_id = client_id.clone();
         let mut owned_resources = std::mem::take(resources);
@@ -295,6 +339,8 @@ fn response_result_code(response: &Response, command_number: u32) -> i32 {
         return 0;
     }
     match response.error.as_deref() {
+        Some("hw_error:notification:no_handle") => PI_NO_HANDLE,
+        Some("hw_error:notification:bad_handle") => PI_BAD_HANDLE,
         Some(error) if error.starts_with("locked_by:") && command_number == PI_CMD_HP => {
             PI_HPWM_ILLEGAL
         }
@@ -304,10 +350,45 @@ fn response_result_code(response: &Response, command_number: u32) -> i32 {
 
 fn expected_extension_bytes(command: u32) -> Option<usize> {
     match command {
-        PI_CMD_MODES | PI_CMD_MODEG | PI_CMD_PUD | PI_CMD_READ | PI_CMD_WRITE | PI_CMD_TICK
-        | PI_CMD_HWVER => Some(0),
+        PI_CMD_MODES
+        | PI_CMD_MODEG
+        | PI_CMD_PUD
+        | PI_CMD_READ
+        | PI_CMD_WRITE
+        | PI_CMD_TICK
+        | PI_CMD_HWVER
+        | PI_CMD_NB
+        | PI_CMD_NP
+        | PI_CMD_NC
+        | PI_CMD_NOIB => Some(0),
         PI_CMD_HP => Some(HARDWARE_PWM_EXTENSION_BYTES),
         _ => None,
+    }
+}
+
+async fn stream_notifications(
+    reader: &mut tokio::net::tcp::OwnedReadHalf,
+    writer: &mut tokio::net::tcp::OwnedWriteHalf,
+    mut receiver: tokio::sync::mpsc::UnboundedReceiver<NotificationReport>,
+) -> io::Result<()> {
+    loop {
+        tokio::select! {
+            report = receiver.recv() => match report {
+                Some(report) => {
+                    let encoded = report.encode();
+                    writer.write_all(&encoded).await?;
+                }
+                None => return Ok(()),
+            },
+            input = reader.read_u8() => match input {
+                Ok(_) => return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "notification connection is write-only after NOIB",
+                )),
+                Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => return Ok(()),
+                Err(error) => return Err(error),
+            },
+        }
     }
 }
 
@@ -463,6 +544,37 @@ mod tests {
             PigpiodFrontend.decode_frame(&basic_frame(PI_CMD_HWVER, u32::MAX, u32::MAX)),
             Ok(Command::Query(QueryAction::HardwareRevision))
         );
+    }
+
+    #[test]
+    fn notification_control_commands_translate_to_typed_actions() {
+        let fixtures = [
+            (
+                basic_frame(PI_CMD_NOIB, u32::MAX, u32::MAX),
+                NotificationAction::OpenInBand,
+            ),
+            (
+                basic_frame(PI_CMD_NB, 7, 0x0000_0010),
+                NotificationAction::Begin {
+                    handle: 7,
+                    bits: 0x0000_0010,
+                },
+            ),
+            (
+                basic_frame(PI_CMD_NP, 7, u32::MAX),
+                NotificationAction::Pause { handle: 7 },
+            ),
+            (
+                basic_frame(PI_CMD_NC, 7, u32::MAX),
+                NotificationAction::Close { handle: 7 },
+            ),
+        ];
+        for (frame, action) in fixtures {
+            assert_eq!(
+                PigpiodFrontend.decode_frame(&frame),
+                Ok(Command::Notification(action))
+            );
+        }
     }
 
     #[test]
@@ -645,6 +757,20 @@ mod tests {
         assert_eq!(
             response_result_code(&Response::hw_error("backend failure"), PI_CMD_WRITE),
             PI_INIT_FAILED
+        );
+        assert_eq!(
+            response_result_code(
+                &Response::hw_error("notification:no_handle"),
+                PI_CMD_NOIB
+            ),
+            PI_NO_HANDLE
+        );
+        assert_eq!(
+            response_result_code(
+                &Response::hw_error("notification:bad_handle"),
+                PI_CMD_NB
+            ),
+            PI_BAD_HANDLE
         );
     }
 }

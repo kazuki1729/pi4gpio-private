@@ -2,6 +2,7 @@ mod client;
 mod command;
 mod config;
 mod lock;
+mod notification;
 mod pigpiod;
 mod protocol;
 mod pwm;

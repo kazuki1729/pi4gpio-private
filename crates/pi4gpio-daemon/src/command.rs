@@ -20,6 +20,7 @@ pub enum Command {
         resource: BusId,
     },
     Query(QueryAction),
+    Notification(NotificationAction),
     Hardware(HardwareCommand),
 }
 
@@ -27,6 +28,14 @@ pub enum Command {
 pub enum QueryAction {
     Tick,
     HardwareRevision,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum NotificationAction {
+    OpenInBand,
+    Begin { handle: u32, bits: u32 },
+    Pause { handle: u32 },
+    Close { handle: u32 },
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -470,6 +479,7 @@ mod tests {
                 Command::Release { .. } => "release",
                 Command::Query(QueryAction::Tick) => "pigpiod.tick",
                 Command::Query(QueryAction::HardwareRevision) => "pigpiod.hardware_revision",
+                Command::Notification(_) => "pigpiod.notification",
                 Command::Hardware(HardwareCommand::Gpio {
                     action:
                         GpioAction::SetMode { .. }

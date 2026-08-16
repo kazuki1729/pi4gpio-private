@@ -3,10 +3,11 @@
 use crate::client::ClientId;
 use crate::command::{
     Command, CommandFrontend, EdgeEvent, GpioAction, HardwareCommand, I2cAction, NativeFrontend,
-    Pull, PwmAction, QueryAction, SpiAction, UartAction,
+    NotificationAction, Pull, PwmAction, QueryAction, SpiAction, UartAction,
 };
 use crate::config::Config;
 use crate::lock::{BusId, LockTable, ResourceLease};
+use crate::notification::{NotificationError, NotificationHub};
 use crate::protocol::{EdgeEventWire, Response};
 use crate::pwm::{PwmHandle, PwmManager, PwmManagerError};
 use pi4gpio_hw::gpio::{GpioChip, Level, PullMode};
@@ -81,6 +82,7 @@ pub(crate) struct Peripherals {
     gpio: Mutex<GpioChip>,
     pwm: PwmManager<LinuxSysfsPwmBackend>,
     handles: PeripheralHandles<I2cBus, SpiDevice, UartPort>,
+    pub(crate) notifications: NotificationHub,
 }
 
 fn remove_stale_socket(path: &Path) -> io::Result<()> {
@@ -137,6 +139,7 @@ pub async fn serve(config: &Config) -> io::Result<()> {
         gpio: Mutex::new(GpioChip::open().map_err(|e| io::Error::other(e.to_string()))?),
         pwm: PwmManager::new(LinuxSysfsPwmBackend::new(0)),
         handles: PeripheralHandles::default(),
+        notifications: NotificationHub::default(),
     });
     let mut sigterm = signal(SignalKind::terminate())?;
 
@@ -340,6 +343,24 @@ fn dispatch(
         };
     }
 
+    if let Command::Notification(action) = command {
+        let result = match action {
+            NotificationAction::OpenInBand => {
+                return Response::hw_error("notification open requires the in-band transport")
+            }
+            NotificationAction::Begin { handle, bits } => {
+                peripherals.notifications.begin(*handle, *bits)
+            }
+            NotificationAction::Pause { handle } => peripherals.notifications.pause(*handle),
+            NotificationAction::Close { handle } => peripherals.notifications.close(*handle),
+        };
+        return match result {
+            Ok(()) => Response::ok(),
+            Err(NotificationError::NoHandle) => Response::hw_error("notification:no_handle"),
+            Err(NotificationError::BadHandle(_)) => Response::hw_error("notification:bad_handle"),
+        };
+    }
+
     let Command::Hardware(hardware) = command else {
         unreachable!("hello and release commands returned before hardware dispatch")
     };
@@ -366,7 +387,12 @@ fn dispatch(
     }
 
     match hardware {
-        HardwareCommand::Gpio { pin, action } => handle_gpio(*pin, action, &peripherals.gpio),
+        HardwareCommand::Gpio { pin, action } => handle_gpio(
+            *pin,
+            action,
+            &peripherals.gpio,
+            &peripherals.notifications,
+        ),
         HardwareCommand::Pwm { .. } => unreachable!("PWM returned before generic dispatch"),
         HardwareCommand::I2c { bus, addr, action } => {
             handle_i2c(*bus, *addr, action, &peripherals.handles.i2c)
@@ -500,7 +526,12 @@ fn edge_response(events: Vec<EdgeEvent>) -> Response {
     )
 }
 
-fn handle_gpio(pin: u32, action: &GpioAction, gpio: &Mutex<GpioChip>) -> Response {
+fn handle_gpio(
+    pin: u32,
+    action: &GpioAction,
+    gpio: &Mutex<GpioChip>,
+    notifications: &NotificationHub,
+) -> Response {
     match action {
         GpioAction::SetMode { .. }
         | GpioAction::GetMode
@@ -524,9 +555,19 @@ fn handle_gpio(pin: u32, action: &GpioAction, gpio: &Mutex<GpioChip>) -> Respons
                     .map(|level| Response::value(level == Level::High)),
                 GpioAction::Write { value } => {
                     let level = if *value { Level::High } else { Level::Low };
+                    notifications.publish_level(
+                        (monotonic_now_ns() / 1_000) as u32,
+                        chip.read_bank_1(),
+                    );
                     chip.claim_output(pin)
                         .and_then(|()| chip.write(pin, level))
-                        .map(|()| Response::value(*value))
+                        .map(|()| {
+                            notifications.publish_level(
+                                (monotonic_now_ns() / 1_000) as u32,
+                                chip.read_bank_1(),
+                            );
+                            Response::value(*value)
+                        })
                 }
                 _ => unreachable!(),
             }

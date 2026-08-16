@@ -6,6 +6,7 @@
 - Added a machine-readable pigpiod command support matrix that makes no compatibility claim until conformance tests exist.
 - Added opt-in, loopback-only pigpiod adapters for basic GPIO commands 0-4 and hardware PWM command 86, with official argument error codes and shared typed hardware dispatch.
 - Added read-only pigpiod query adapters for the monotonic microsecond tick and Raspberry Pi hardware revision.
+- Added a loopback-only pigpiod in-band notification transport foundation with bounded handles, begin/pause/close control, disconnect cleanup, and 12-byte report framing; continuous external GPIO sampling is not yet attached.
 - Added a typed internal command model while preserving the native protocol version 1 wire format.
 - Added a deterministic, hardware-free GPIO timeline compiler and scheduler foundation for later PWM and waveform work; no new runtime capability is exposed yet.
 - Added generation-bound resource leases so stale ownership state cannot release a newer owner's handle.
