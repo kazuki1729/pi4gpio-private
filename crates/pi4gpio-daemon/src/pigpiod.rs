@@ -5,7 +5,7 @@
 //! explicit SSH port forward; this module never creates a LAN-facing listener.
 
 use crate::client::ClientId;
-use crate::command::{Command, GpioAction, HardwareCommand, Pull, PwmAction};
+use crate::command::{Command, GpioAction, HardwareCommand, Pull, PwmAction, QueryAction};
 use crate::lock::BusId;
 use crate::protocol::Response;
 use crate::socket::{cleanup_client_resources, dispatch_for_client, ClientResources, Peripherals};
@@ -23,6 +23,8 @@ pub const PI_CMD_MODEG: u32 = 1;
 pub const PI_CMD_PUD: u32 = 2;
 pub const PI_CMD_READ: u32 = 3;
 pub const PI_CMD_WRITE: u32 = 4;
+pub const PI_CMD_TICK: u32 = 16;
+pub const PI_CMD_HWVER: u32 = 17;
 pub const PI_CMD_HP: u32 = 86;
 pub const PIGPIOD_HEADER_BYTES: usize = 16;
 pub const HARDWARE_PWM_EXTENSION_BYTES: usize = 4;
@@ -71,6 +73,12 @@ impl PigpiodFrontend {
                 actual: frame.len(),
             });
         }
+        match command_number {
+            PI_CMD_TICK => return Ok(Command::Query(QueryAction::Tick)),
+            PI_CMD_HWVER => return Ok(Command::Query(QueryAction::HardwareRevision)),
+            _ => {}
+        }
+
         if gpio > PIGPIO_USER_GPIO_MAX {
             return Err(PigpiodDecodeError::InvalidGpio(gpio));
         }
@@ -278,7 +286,7 @@ async fn write_result(
 
 fn response_result_code(response: &Response, command_number: u32) -> i32 {
     if response.ok {
-        if command_number == PI_CMD_MODEG {
+        if matches!(command_number, PI_CMD_MODEG | PI_CMD_TICK | PI_CMD_HWVER) {
             return response.number.unwrap_or(0) as i32;
         }
         if command_number == PI_CMD_READ {
@@ -296,7 +304,13 @@ fn response_result_code(response: &Response, command_number: u32) -> i32 {
 
 fn expected_extension_bytes(command: u32) -> Option<usize> {
     match command {
-        PI_CMD_MODES | PI_CMD_MODEG | PI_CMD_PUD | PI_CMD_READ | PI_CMD_WRITE => Some(0),
+        PI_CMD_MODES
+        | PI_CMD_MODEG
+        | PI_CMD_PUD
+        | PI_CMD_READ
+        | PI_CMD_WRITE
+        | PI_CMD_TICK
+        | PI_CMD_HWVER => Some(0),
         PI_CMD_HP => Some(HARDWARE_PWM_EXTENSION_BYTES),
         _ => None,
     }
@@ -442,6 +456,18 @@ mod tests {
             assert_eq!(error, expected_error);
             assert_eq!(error.pigpio_result_code(), Some(expected_code));
         }
+    }
+
+    #[test]
+    fn read_only_query_commands_ignore_header_parameters() {
+        assert_eq!(
+            PigpiodFrontend.decode_frame(&basic_frame(PI_CMD_TICK, u32::MAX, u32::MAX)),
+            Ok(Command::Query(QueryAction::Tick))
+        );
+        assert_eq!(
+            PigpiodFrontend.decode_frame(&basic_frame(PI_CMD_HWVER, u32::MAX, u32::MAX)),
+            Ok(Command::Query(QueryAction::HardwareRevision))
+        );
     }
 
     #[test]
@@ -605,6 +631,14 @@ mod tests {
             0
         );
         assert_eq!(response_result_code(&Response::number(7), PI_CMD_MODEG), 7);
+        assert_eq!(
+            response_result_code(&Response::number(0x1234_5678), PI_CMD_TICK),
+            0x1234_5678
+        );
+        assert_eq!(
+            response_result_code(&Response::number(0x00a0_3111), PI_CMD_HWVER),
+            0x00a0_3111
+        );
         assert_eq!(
             response_result_code(&Response::locked_by("another-client"), PI_CMD_HP),
             PI_HPWM_ILLEGAL

@@ -19,7 +19,7 @@ Hardware PWM, servo pulses, waveform generation, remote control, and pigpiod pro
 
 The current `main` branch adds a read-only `hello` operation for native protocol version and capability discovery. Existing version 1 hardware requests keep their original shape.
 
-Private development additionally contains an opt-in pigpiod binary listener for basic GPIO commands 0-4 (`set_mode`, `get_mode`, `set_pull_up_down`, `read`, and `write`) and command 86 (`hardware_PWM`). It is disabled by default and hard-coded to IPv4 loopback on port 8888. Unsupported commands return an explicit error and close the connection. Remote development access, if needed, must use an authenticated SSH port forward. This partial frontend is not part of the 0.1.2 release and is not a general pigpiod compatibility claim.
+Private development additionally contains an opt-in pigpiod binary listener for basic GPIO commands 0-4 (`set_mode`, `get_mode`, `set_pull_up_down`, `read`, and `write`), read-only queries 16/17 (`get_current_tick` and `get_hardware_revision`), and command 86 (`hardware_PWM`). It is disabled by default and hard-coded to IPv4 loopback on port 8888. Unsupported commands return an explicit error and close the connection. Remote development access, if needed, must use an authenticated SSH port forward. This partial frontend is not part of the 0.1.2 release and is not a general pigpiod compatibility claim.
 
 ## Security boundary
 
