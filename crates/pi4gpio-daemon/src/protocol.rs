@@ -293,6 +293,8 @@ pub struct Response {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub number: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub bytes: Option<Vec<u8>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub edges: Option<Vec<EdgeEventWire>>,
@@ -330,6 +332,7 @@ impl Response {
             ok: true,
             error: None,
             value: None,
+            number: None,
             bytes: None,
             edges: None,
             protocol: None,
@@ -341,6 +344,19 @@ impl Response {
             ok: true,
             error: None,
             value: Some(value),
+            number: None,
+            bytes: None,
+            edges: None,
+            protocol: None,
+        }
+    }
+
+    pub fn number(number: u32) -> Self {
+        Self {
+            ok: true,
+            error: None,
+            value: None,
+            number: Some(number),
             bytes: None,
             edges: None,
             protocol: None,
@@ -352,6 +368,7 @@ impl Response {
             ok: true,
             error: None,
             value: None,
+            number: None,
             bytes: Some(data),
             edges: None,
             protocol: None,
@@ -363,6 +380,7 @@ impl Response {
             ok: true,
             error: None,
             value: None,
+            number: None,
             bytes: None,
             edges: Some(events),
             protocol: None,
@@ -374,6 +392,7 @@ impl Response {
             ok: false,
             error: Some(format!("locked_by:{holder}")),
             value: None,
+            number: None,
             bytes: None,
             edges: None,
             protocol: None,
@@ -385,6 +404,7 @@ impl Response {
             ok: false,
             error: Some(format!("malformed_request:{msg}")),
             value: None,
+            number: None,
             bytes: None,
             edges: None,
             protocol: None,
@@ -396,6 +416,7 @@ impl Response {
             ok: false,
             error: Some(format!("hw_error:{msg}")),
             value: None,
+            number: None,
             bytes: None,
             edges: None,
             protocol: None,
@@ -433,6 +454,7 @@ impl Response {
                 .is_none()
                 .then(|| "unsupported_protocol_version".to_string()),
             value: None,
+            number: None,
             bytes: None,
             edges: None,
             protocol: Some(ProtocolInfo {
