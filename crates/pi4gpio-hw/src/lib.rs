@@ -1,6 +1,7 @@
 //! Hardware access primitives for Raspberry Pi 4 GPIO, I2C, SPI, and UART.
 #![deny(unsafe_op_in_unsafe_fn)]
 
+pub mod dma_kernel;
 pub mod dma_sampling;
 pub mod error;
 pub mod gpio;

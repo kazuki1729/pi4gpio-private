@@ -8,6 +8,7 @@
 - Added read-only pigpiod query adapters for the monotonic microsecond tick and Raspberry Pi hardware revision.
 - Added a loopback-only pigpiod in-band notification transport foundation with bounded handles, begin/pause/close control, disconnect cleanup, 12-byte report framing, a pluggable sampler contract, and bounded fail-closed report queues; continuous external GPIO sampling is not yet attached.
 - Added a hardware-free BCM2711 DMA sampling plan with a 5 us PCM-paced default, bounded power-of-two rings, logical descriptor compilation, kernel-mediated resource requirements, deterministic tick derivation, and explicit overrun detection; no privileged DMA backend is attached.
+- Added a versioned, fixed-width kernel DMA helper contract and fake adapter covering atomic resource leases, opaque read-only ring mapping metadata, producer/consumer positions, overrun shutdown, idempotent stop, and file-close cleanup; no ioctl number, kernel module, or hardware call is included.
 - Added a typed internal command model while preserving the native protocol version 1 wire format.
 - Added a deterministic, hardware-free GPIO timeline compiler and scheduler foundation for later PWM and waveform work; no new runtime capability is exposed yet.
 - Added generation-bound resource leases so stale ownership state cannot release a newer owner's handle.
