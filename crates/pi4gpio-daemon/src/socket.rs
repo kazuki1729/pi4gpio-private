@@ -827,7 +827,10 @@ mod tests {
     fn raspberry_pi_revision_is_parsed_as_hexadecimal() {
         let cpuinfo = "Processor\t: ARMv7 Processor rev 3\nRevision\t: a03111\n";
         assert_eq!(parse_hardware_revision(cpuinfo), Some(0x00a0_3111));
-        assert_eq!(parse_hardware_revision("Revision: 0x100000e\n"), Some(0x0100_000e));
+        assert_eq!(
+            parse_hardware_revision("Revision: 0x100000e\n"),
+            Some(0x0100_000e)
+        );
         assert_eq!(parse_hardware_revision("vendor_id: GenuineIntel\n"), None);
         assert_eq!(parse_hardware_revision("Revision: invalid\n"), None);
     }

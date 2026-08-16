@@ -304,12 +304,7 @@ fn response_result_code(response: &Response, command_number: u32) -> i32 {
 
 fn expected_extension_bytes(command: u32) -> Option<usize> {
     match command {
-        PI_CMD_MODES
-        | PI_CMD_MODEG
-        | PI_CMD_PUD
-        | PI_CMD_READ
-        | PI_CMD_WRITE
-        | PI_CMD_TICK
+        PI_CMD_MODES | PI_CMD_MODEG | PI_CMD_PUD | PI_CMD_READ | PI_CMD_WRITE | PI_CMD_TICK
         | PI_CMD_HWVER => Some(0),
         PI_CMD_HP => Some(HARDWARE_PWM_EXTENSION_BYTES),
         _ => None,
