@@ -32,9 +32,15 @@ pub enum Level {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u32)]
-enum Function {
+pub enum GpioMode {
     Input = 0b000,
     Output = 0b001,
+    Alt5 = 0b010,
+    Alt4 = 0b011,
+    Alt0 = 0b100,
+    Alt1 = 0b101,
+    Alt2 = 0b110,
+    Alt3 = 0b111,
 }
 
 pub struct GpioChip {
@@ -93,18 +99,39 @@ impl GpioChip {
         unsafe { ptr::write_volatile(self.mem.add(word_offset), value) }
     }
 
-    fn set_function(&mut self, pin: u32, func: Function) {
+    pub fn set_mode(&mut self, pin: u32, mode: GpioMode) -> Result<(), HwError> {
+        Self::check_pin(pin)?;
         let reg = GPFSEL0 + (pin as usize / 10);
         let shift = (pin % 10) * 3;
         unsafe {
             let mut value = self.read_reg(reg);
             value &= !(0b111 << shift);
-            value |= (func as u32) << shift;
+            value |= (mode as u32) << shift;
             self.write_reg(reg, value);
         }
+        Ok(())
     }
 
-    fn set_pull(&mut self, pin: u32, pull: PullMode) {
+    pub fn mode(&self, pin: u32) -> Result<GpioMode, HwError> {
+        Self::check_pin(pin)?;
+        let reg = GPFSEL0 + (pin as usize / 10);
+        let shift = (pin % 10) * 3;
+        let raw = unsafe { (self.read_reg(reg) >> shift) & 0b111 };
+        Ok(match raw {
+            0 => GpioMode::Input,
+            1 => GpioMode::Output,
+            2 => GpioMode::Alt5,
+            3 => GpioMode::Alt4,
+            4 => GpioMode::Alt0,
+            5 => GpioMode::Alt1,
+            6 => GpioMode::Alt2,
+            7 => GpioMode::Alt3,
+            _ => unreachable!("GPIO mode is three bits"),
+        })
+    }
+
+    pub fn set_pull_mode(&mut self, pin: u32, pull: PullMode) -> Result<(), HwError> {
+        Self::check_pin(pin)?;
         let reg = GPPUPPDN0 + (pin as usize / 16);
         let shift = (pin % 16) * 2;
         unsafe {
@@ -113,19 +140,16 @@ impl GpioChip {
             value |= (pull as u32) << shift;
             self.write_reg(reg, value);
         }
+        Ok(())
     }
 
     pub fn claim_output(&mut self, pin: u32) -> Result<(), HwError> {
-        Self::check_pin(pin)?;
-        self.set_function(pin, Function::Output);
-        Ok(())
+        self.set_mode(pin, GpioMode::Output)
     }
 
     pub fn claim_input(&mut self, pin: u32, pull: PullMode) -> Result<(), HwError> {
-        Self::check_pin(pin)?;
-        self.set_function(pin, Function::Input);
-        self.set_pull(pin, pull);
-        Ok(())
+        self.set_mode(pin, GpioMode::Input)?;
+        self.set_pull_mode(pin, pull)
     }
 
     pub fn write(&mut self, pin: u32, level: Level) -> Result<(), HwError> {

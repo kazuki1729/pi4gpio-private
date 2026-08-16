@@ -1,14 +1,15 @@
 //! Restricted pigpiod binary compatibility frontend.
 //!
 //! The listener is opt-in, binds only to IPv4 loopback, and accepts only the
-//! hardware PWM command implemented here. Remote use therefore requires an
+//! explicitly implemented GPIO and hardware PWM commands. Remote use therefore requires an
 //! explicit SSH port forward; this module never creates a LAN-facing listener.
 
 use crate::client::ClientId;
-use crate::command::{Command, HardwareCommand, PwmAction};
+use crate::command::{Command, GpioAction, HardwareCommand, Pull, PwmAction};
 use crate::lock::BusId;
 use crate::protocol::Response;
 use crate::socket::{cleanup_client_resources, dispatch_for_client, ClientResources, Peripherals};
+use pi4gpio_hw::gpio::GpioMode;
 use pi4gpio_hw::pwm::{PwmConfig, PwmPolarity, PwmRoute, PwmState};
 use std::io;
 use std::net::SocketAddr;
@@ -17,12 +18,20 @@ use thiserror::Error;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
+pub const PI_CMD_MODES: u32 = 0;
+pub const PI_CMD_MODEG: u32 = 1;
+pub const PI_CMD_PUD: u32 = 2;
+pub const PI_CMD_READ: u32 = 3;
+pub const PI_CMD_WRITE: u32 = 4;
 pub const PI_CMD_HP: u32 = 86;
 pub const PIGPIOD_HEADER_BYTES: usize = 16;
 pub const HARDWARE_PWM_EXTENSION_BYTES: usize = 4;
 pub const PI4_HARDWARE_PWM_MAX_HZ: u32 = 187_500_000;
 pub const HARDWARE_PWM_DUTY_SCALE: u32 = 1_000_000;
 pub const PI_BAD_GPIO: i32 = -3;
+pub const PI_BAD_MODE: i32 = -4;
+pub const PI_BAD_LEVEL: i32 = -5;
+pub const PI_BAD_PUD: i32 = -6;
 pub const PI_NOT_HPWM_GPIO: i32 = -95;
 pub const PI_BAD_HPWM_FREQ: i32 = -96;
 pub const PI_BAD_HPWM_DUTY: i32 = -97;
@@ -30,6 +39,7 @@ pub const PI_INIT_FAILED: i32 = -1;
 pub const PI_BAD_PARAM: i32 = -81;
 pub const PI_UNKNOWN_COMMAND: i32 = -88;
 pub const PI_HPWM_ILLEGAL: i32 = -100;
+const PIGPIO_USER_GPIO_MAX: u32 = 53;
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct PigpiodFrontend;
@@ -42,17 +52,15 @@ impl PigpiodFrontend {
             });
         }
 
-        let command = word(frame, 0);
-        if command != PI_CMD_HP {
-            return Err(PigpiodDecodeError::UnsupportedCommand(command));
-        }
-
+        let command_number = word(frame, 0);
         let gpio = word(frame, 4);
-        let frequency_hz = word(frame, 8);
+        let parameter = word(frame, 8);
         let extension_bytes = word(frame, 12) as usize;
-        if extension_bytes != HARDWARE_PWM_EXTENSION_BYTES {
+        let expected_extension = expected_extension_bytes(command_number)
+            .ok_or(PigpiodDecodeError::UnsupportedCommand(command_number))?;
+        if extension_bytes != expected_extension {
             return Err(PigpiodDecodeError::InvalidExtensionLength {
-                expected: HARDWARE_PWM_EXTENSION_BYTES,
+                expected: expected_extension,
                 actual: extension_bytes,
             });
         }
@@ -63,6 +71,55 @@ impl PigpiodFrontend {
                 actual: frame.len(),
             });
         }
+        if gpio > PIGPIO_USER_GPIO_MAX {
+            return Err(PigpiodDecodeError::InvalidGpio(gpio));
+        }
+
+        let gpio_command = |action| {
+            Command::Hardware(HardwareCommand::Gpio {
+                pin: gpio,
+                action,
+            })
+        };
+        match command_number {
+            PI_CMD_MODES => {
+                let mode = match parameter {
+                    0 => GpioMode::Input,
+                    1 => GpioMode::Output,
+                    2 => GpioMode::Alt5,
+                    3 => GpioMode::Alt4,
+                    4 => GpioMode::Alt0,
+                    5 => GpioMode::Alt1,
+                    6 => GpioMode::Alt2,
+                    7 => GpioMode::Alt3,
+                    _ => return Err(PigpiodDecodeError::InvalidMode(parameter)),
+                };
+                return Ok(gpio_command(GpioAction::SetMode { mode }));
+            }
+            PI_CMD_MODEG => return Ok(gpio_command(GpioAction::GetMode)),
+            PI_CMD_PUD => {
+                let pull = match parameter {
+                    0 => Pull::None,
+                    1 => Pull::Down,
+                    2 => Pull::Up,
+                    _ => return Err(PigpiodDecodeError::InvalidPull(parameter)),
+                };
+                return Ok(gpio_command(GpioAction::SetPull { pull }));
+            }
+            PI_CMD_READ => return Ok(gpio_command(GpioAction::ReadLevel)),
+            PI_CMD_WRITE => {
+                let value = match parameter {
+                    0 => false,
+                    1 => true,
+                    _ => return Err(PigpiodDecodeError::InvalidLevel(parameter)),
+                };
+                return Ok(gpio_command(GpioAction::Write { value }));
+            }
+            PI_CMD_HP => {}
+            _ => unreachable!("command allowlist checked above"),
+        }
+
+        let frequency_hz = parameter;
         let duty_ppm = word(frame, PIGPIOD_HEADER_BYTES);
 
         let route = PwmRoute::for_pi4_gpio(gpio)
@@ -159,26 +216,28 @@ async fn process_requests(
         }
 
         let command_number = word(&header, 0);
-        if command_number != PI_CMD_HP {
+        let Some(expected_extension) = expected_extension_bytes(command_number) else {
             write_result(writer, &header, PI_UNKNOWN_COMMAND).await?;
             // The extension layout of non-allowlisted commands is deliberately
             // not parsed. Close to avoid losing stream framing.
             return Ok(());
-        }
+        };
 
         let extension_bytes = word(&header, 12) as usize;
-        if extension_bytes != HARDWARE_PWM_EXTENSION_BYTES {
+        if extension_bytes != expected_extension {
             write_result(writer, &header, PI_BAD_PARAM).await?;
             return Ok(());
         }
 
-        let mut extension = [0_u8; HARDWARE_PWM_EXTENSION_BYTES];
-        if let Err(error) = reader.read_exact(&mut extension).await {
-            if error.kind() == io::ErrorKind::UnexpectedEof {
-                write_result(writer, &header, PI_BAD_PARAM).await?;
-                return Ok(());
+        let mut extension = vec![0_u8; extension_bytes];
+        if !extension.is_empty() {
+            if let Err(error) = reader.read_exact(&mut extension).await {
+                if error.kind() == io::ErrorKind::UnexpectedEof {
+                    write_result(writer, &header, PI_BAD_PARAM).await?;
+                    return Ok(());
+                }
+                return Err(error);
             }
-            return Err(error);
         }
 
         let frame = [header.as_slice(), extension.as_slice()].concat();
@@ -202,7 +261,12 @@ async fn process_requests(
         .await
         .expect("compatibility dispatch task panicked");
         *resources = owned_resources;
-        write_result(writer, &header, response_result_code(&response)).await?;
+        write_result(
+            writer,
+            &header,
+            response_result_code(&response, command_number),
+        )
+        .await?;
     }
 }
 
@@ -217,13 +281,29 @@ async fn write_result(
     writer.write_all(&response).await
 }
 
-fn response_result_code(response: &Response) -> i32 {
+fn response_result_code(response: &Response, command_number: u32) -> i32 {
     if response.ok {
+        if let Some(number) = response.number {
+            return number as i32;
+        }
+        if let Some(value) = response.value {
+            return i32::from(value);
+        }
         return 0;
     }
     match response.error.as_deref() {
-        Some(error) if error.starts_with("locked_by:") => PI_HPWM_ILLEGAL,
+        Some(error) if error.starts_with("locked_by:") && command_number == PI_CMD_HP => {
+            PI_HPWM_ILLEGAL
+        }
         _ => PI_INIT_FAILED,
+    }
+}
+
+fn expected_extension_bytes(command: u32) -> Option<usize> {
+    match command {
+        PI_CMD_MODES | PI_CMD_MODEG | PI_CMD_PUD | PI_CMD_READ | PI_CMD_WRITE => Some(0),
+        PI_CMD_HP => Some(HARDWARE_PWM_EXTENSION_BYTES),
+        _ => None,
     }
 }
 
@@ -241,10 +321,18 @@ pub enum PigpiodDecodeError {
     TruncatedHeader { actual: usize },
     #[error("pigpiod command {0} is not implemented by this adapter")]
     UnsupportedCommand(u32),
-    #[error("hardware PWM extension requires {expected} bytes, got {actual}")]
+    #[error("pigpiod command extension requires {expected} bytes, got {actual}")]
     InvalidExtensionLength { expected: usize, actual: usize },
     #[error("pigpiod frame requires {expected} bytes, got {actual}")]
     InvalidFrameLength { expected: usize, actual: usize },
+    #[error("GPIO {0} is outside the pigpiod user GPIO range")]
+    InvalidGpio(u32),
+    #[error("GPIO mode must be 0..=7, got {0}")]
+    InvalidMode(u32),
+    #[error("GPIO level must be 0 or 1, got {0}")]
+    InvalidLevel(u32),
+    #[error("GPIO pull setting must be 0..=2, got {0}")]
+    InvalidPull(u32),
     #[error("GPIO {0} is not a supported Raspberry Pi 4 hardware PWM route")]
     UnsupportedHardwarePwmGpio(u32),
     #[error("hardware PWM frequency must be 0..={PI4_HARDWARE_PWM_MAX_HZ}, got {0}")]
@@ -256,6 +344,10 @@ pub enum PigpiodDecodeError {
 impl PigpiodDecodeError {
     pub fn pigpio_result_code(&self) -> Option<i32> {
         match *self {
+            Self::InvalidGpio(_) => Some(PI_BAD_GPIO),
+            Self::InvalidMode(_) => Some(PI_BAD_MODE),
+            Self::InvalidLevel(_) => Some(PI_BAD_LEVEL),
+            Self::InvalidPull(_) => Some(PI_BAD_PUD),
             Self::UnsupportedHardwarePwmGpio(gpio) if gpio > 53 => Some(PI_BAD_GPIO),
             Self::UnsupportedHardwarePwmGpio(_) => Some(PI_NOT_HPWM_GPIO),
             Self::InvalidFrequency(_) => Some(PI_BAD_HPWM_FREQ),
@@ -281,6 +373,80 @@ mod tests {
             duty_ppm.to_le_bytes(),
         ]
         .concat()
+    }
+
+    fn basic_frame(command: u32, gpio: u32, parameter: u32) -> Vec<u8> {
+        [
+            command.to_le_bytes(),
+            gpio.to_le_bytes(),
+            parameter.to_le_bytes(),
+            0_u32.to_le_bytes(),
+        ]
+        .concat()
+    }
+
+    #[test]
+    fn basic_gpio_commands_translate_to_shared_gpio_actions() {
+        let fixtures = [
+            (
+                basic_frame(PI_CMD_MODES, 12, 7),
+                GpioAction::SetMode {
+                    mode: GpioMode::Alt3,
+                },
+            ),
+            (basic_frame(PI_CMD_MODEG, 12, 0), GpioAction::GetMode),
+            (
+                basic_frame(PI_CMD_PUD, 12, 2),
+                GpioAction::SetPull { pull: Pull::Up },
+            ),
+            (basic_frame(PI_CMD_READ, 12, 0), GpioAction::ReadLevel),
+            (
+                basic_frame(PI_CMD_WRITE, 12, 1),
+                GpioAction::Write { value: true },
+            ),
+        ];
+
+        for (frame, expected_action) in fixtures {
+            assert_eq!(
+                PigpiodFrontend.decode_frame(&frame),
+                Ok(Command::Hardware(HardwareCommand::Gpio {
+                    pin: 12,
+                    action: expected_action,
+                }))
+            );
+        }
+    }
+
+    #[test]
+    fn basic_gpio_validation_maps_to_pigpio_errors() {
+        let fixtures = [
+            (
+                basic_frame(PI_CMD_READ, 54, 0),
+                PigpiodDecodeError::InvalidGpio(54),
+                PI_BAD_GPIO,
+            ),
+            (
+                basic_frame(PI_CMD_MODES, 12, 8),
+                PigpiodDecodeError::InvalidMode(8),
+                PI_BAD_MODE,
+            ),
+            (
+                basic_frame(PI_CMD_PUD, 12, 3),
+                PigpiodDecodeError::InvalidPull(3),
+                PI_BAD_PUD,
+            ),
+            (
+                basic_frame(PI_CMD_WRITE, 12, 2),
+                PigpiodDecodeError::InvalidLevel(2),
+                PI_BAD_LEVEL,
+            ),
+        ];
+
+        for (frame, expected_error, expected_code) in fixtures {
+            let error = PigpiodFrontend.decode_frame(&frame).unwrap_err();
+            assert_eq!(error, expected_error);
+            assert_eq!(error.pigpio_result_code(), Some(expected_code));
+        }
     }
 
     #[test]
@@ -404,7 +570,7 @@ mod tests {
     #[test]
     fn validation_errors_map_to_official_pigpio_result_codes() {
         assert_eq!(
-            PigpiodDecodeError::UnsupportedHardwarePwmGpio(54).pigpio_result_code(),
+            PigpiodDecodeError::InvalidGpio(54).pigpio_result_code(),
             Some(PI_BAD_GPIO)
         );
         assert_eq!(
@@ -433,13 +599,20 @@ mod tests {
 
     #[test]
     fn internal_dispatch_results_are_conservative() {
-        assert_eq!(response_result_code(&Response::ok()), 0);
+        assert_eq!(response_result_code(&Response::ok(), PI_CMD_MODES), 0);
+        assert_eq!(response_result_code(&Response::value(false), PI_CMD_READ), 0);
+        assert_eq!(response_result_code(&Response::value(true), PI_CMD_READ), 1);
+        assert_eq!(response_result_code(&Response::number(7), PI_CMD_MODEG), 7);
         assert_eq!(
-            response_result_code(&Response::locked_by("another-client")),
+            response_result_code(&Response::locked_by("another-client"), PI_CMD_HP),
             PI_HPWM_ILLEGAL
         );
         assert_eq!(
-            response_result_code(&Response::hw_error("backend failure")),
+            response_result_code(&Response::locked_by("another-client"), PI_CMD_WRITE),
+            PI_INIT_FAILED
+        );
+        assert_eq!(
+            response_result_code(&Response::hw_error("backend failure"), PI_CMD_WRITE),
             PI_INIT_FAILED
         );
     }

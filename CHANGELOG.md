@@ -4,12 +4,14 @@
 
 - Added bus-free native protocol version and capability negotiation without changing existing version 1 hardware requests.
 - Added a machine-readable pigpiod command support matrix that makes no compatibility claim until conformance tests exist.
+- Added opt-in, loopback-only pigpiod adapters for basic GPIO commands 0-4 and hardware PWM command 86, with official argument error codes and shared typed hardware dispatch.
 - Added a typed internal command model while preserving the native protocol version 1 wire format.
 - Added a deterministic, hardware-free GPIO timeline compiler and scheduler foundation for later PWM and waveform work; no new runtime capability is exposed yet.
 - Added generation-bound resource leases so stale ownership state cannot release a newer owner's handle.
 - Added a frontend decoding contract and native-protocol conformance harness that future protocol frontends can share.
 - Extended native frontend conformance coverage to every supported control and hardware operation variant.
 - Added a hardware PWM backend contract, Raspberry Pi 4 GPIO/channel validation, a fake backend, and an opt-in Linux PWM sysfs backend; no PWM protocol capability is exposed yet.
+- Distinguished locally implemented pigpiod command adapters from comparative conformance status in the support matrix.
 
 ## 0.1.2 - 2026-07-29
 

@@ -476,25 +476,39 @@ fn edge_response(events: Vec<EdgeEvent>) -> Response {
 
 fn handle_gpio(pin: u32, action: &GpioAction, gpio: &Mutex<GpioChip>) -> Response {
     match action {
-        GpioAction::Read { .. } | GpioAction::Write { .. } => {
+        GpioAction::SetMode { .. }
+        | GpioAction::GetMode
+        | GpioAction::SetPull { .. }
+        | GpioAction::ReadLevel
+        | GpioAction::Read { .. }
+        | GpioAction::Write { .. } => {
             let mut chip = gpio.lock().expect("gpio mutex poisoned");
-            let result = match action {
+            match action {
+                GpioAction::SetMode { mode } => {
+                    chip.set_mode(pin, *mode).map(|()| Response::ok())
+                }
+                GpioAction::GetMode => chip
+                    .mode(pin)
+                    .map(|mode| Response::number(mode as u32)),
+                GpioAction::SetPull { pull } => chip
+                    .set_pull_mode(pin, pull_mode(*pull))
+                    .map(|()| Response::ok()),
+                GpioAction::ReadLevel => chip
+                    .read(pin)
+                    .map(|level| Response::value(level == Level::High)),
                 GpioAction::Read { pull } => chip
                     .claim_input(pin, pull_mode(*pull))
                     .and_then(|()| chip.read(pin))
-                    .map(|level| level == Level::High),
+                    .map(|level| Response::value(level == Level::High)),
                 GpioAction::Write { value } => {
                     let level = if *value { Level::High } else { Level::Low };
                     chip.claim_output(pin)
                         .and_then(|()| chip.write(pin, level))
-                        .map(|()| *value)
+                        .map(|()| Response::ok())
                 }
                 _ => unreachable!(),
-            };
-            match result {
-                Ok(value) => Response::value(value),
-                Err(err) => Response::hw_error(&err.to_string()),
             }
+            .unwrap_or_else(|err| Response::hw_error(&err.to_string()))
         }
         GpioAction::WatchEdges {
             pre_pulse_low_ms,

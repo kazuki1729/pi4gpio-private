@@ -6,6 +6,7 @@
 
 use crate::lock::BusId;
 use crate::protocol::{BusRef, Operation, PullWire, PwmPolarityWire, Request};
+use pi4gpio_hw::gpio::GpioMode;
 use pi4gpio_hw::pwm::{PwmConfig, PwmPolarity, PwmRoute, PwmState};
 use thiserror::Error;
 
@@ -97,6 +98,14 @@ impl From<PwmPolarityWire> for PwmPolarity {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum GpioAction {
+    SetMode {
+        mode: GpioMode,
+    },
+    GetMode,
+    SetPull {
+        pull: Pull,
+    },
+    ReadLevel,
     Read {
         pull: Pull,
     },
@@ -452,6 +461,13 @@ mod tests {
             let actual_kind = match decoded {
                 Command::Hello { .. } => "hello",
                 Command::Release { .. } => "release",
+                Command::Hardware(HardwareCommand::Gpio {
+                    action: GpioAction::SetMode { .. }
+                        | GpioAction::GetMode
+                        | GpioAction::SetPull { .. }
+                        | GpioAction::ReadLevel,
+                    ..
+                }) => "pigpiod.gpio",
                 Command::Hardware(HardwareCommand::Gpio {
                     action: GpioAction::Read { .. },
                     ..

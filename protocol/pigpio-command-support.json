@@ -8,17 +8,18 @@
     "conformant"
   ],
   "commands": [
-    {"name": "MODES", "number": 0, "status": "not_implemented", "test": null},
-    {"name": "MODEG", "number": 1, "status": "not_implemented", "test": null},
-    {"name": "PUD", "number": 2, "status": "not_implemented", "test": null},
-    {"name": "READ", "number": 3, "status": "not_implemented", "test": null},
-    {"name": "WRITE", "number": 4, "status": "not_implemented", "test": null},
+    {"name": "MODES", "number": 0, "status": "implemented", "test": "crates/pi4gpio-daemon/src/pigpiod.rs::tests::basic_gpio_commands_translate_to_shared_gpio_actions"},
+    {"name": "MODEG", "number": 1, "status": "implemented", "test": "crates/pi4gpio-daemon/src/pigpiod.rs::tests::basic_gpio_commands_translate_to_shared_gpio_actions"},
+    {"name": "PUD", "number": 2, "status": "implemented", "test": "crates/pi4gpio-daemon/src/pigpiod.rs::tests::basic_gpio_commands_translate_to_shared_gpio_actions"},
+    {"name": "READ", "number": 3, "status": "implemented", "test": "crates/pi4gpio-daemon/src/pigpiod.rs::tests::basic_gpio_commands_translate_to_shared_gpio_actions"},
+    {"name": "WRITE", "number": 4, "status": "implemented", "test": "crates/pi4gpio-daemon/src/pigpiod.rs::tests::basic_gpio_commands_translate_to_shared_gpio_actions"},
     {"name": "PWM", "number": 5, "status": "not_implemented", "test": null},
     {"name": "PRS", "number": 6, "status": "not_implemented", "test": null},
     {"name": "PFS", "number": 7, "status": "not_implemented", "test": null},
     {"name": "SERVO", "number": 8, "status": "not_implemented", "test": null},
     {"name": "TICK", "number": 16, "status": "not_implemented", "test": null},
     {"name": "HWVER", "number": 17, "status": "not_implemented", "test": null},
-    {"name": "NO", "number": 18, "status": "not_implemented", "test": null}
+    {"name": "NO", "number": 18, "status": "not_implemented", "test": null},
+    {"name": "HP", "number": 86, "status": "implemented", "test": "crates/pi4gpio-daemon/src/pigpiod.rs::tests::command_86_fixture_translates_to_shared_pwm_command"}
   ]
 }
