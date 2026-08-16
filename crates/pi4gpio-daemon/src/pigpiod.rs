@@ -75,12 +75,7 @@ impl PigpiodFrontend {
             return Err(PigpiodDecodeError::InvalidGpio(gpio));
         }
 
-        let gpio_command = |action| {
-            Command::Hardware(HardwareCommand::Gpio {
-                pin: gpio,
-                action,
-            })
-        };
+        let gpio_command = |action| Command::Hardware(HardwareCommand::Gpio { pin: gpio, action });
         match command_number {
             PI_CMD_MODES => {
                 let mode = match parameter {
@@ -600,7 +595,10 @@ mod tests {
     #[test]
     fn internal_dispatch_results_are_conservative() {
         assert_eq!(response_result_code(&Response::ok(), PI_CMD_MODES), 0);
-        assert_eq!(response_result_code(&Response::value(false), PI_CMD_READ), 0);
+        assert_eq!(
+            response_result_code(&Response::value(false), PI_CMD_READ),
+            0
+        );
         assert_eq!(response_result_code(&Response::value(true), PI_CMD_READ), 1);
         assert_eq!(response_result_code(&Response::number(7), PI_CMD_MODEG), 7);
         assert_eq!(

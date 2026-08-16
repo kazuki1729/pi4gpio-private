@@ -462,7 +462,8 @@ mod tests {
                 Command::Hello { .. } => "hello",
                 Command::Release { .. } => "release",
                 Command::Hardware(HardwareCommand::Gpio {
-                    action: GpioAction::SetMode { .. }
+                    action:
+                        GpioAction::SetMode { .. }
                         | GpioAction::GetMode
                         | GpioAction::SetPull { .. }
                         | GpioAction::ReadLevel,

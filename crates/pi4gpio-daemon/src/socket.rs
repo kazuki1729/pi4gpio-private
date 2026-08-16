@@ -484,12 +484,8 @@ fn handle_gpio(pin: u32, action: &GpioAction, gpio: &Mutex<GpioChip>) -> Respons
         | GpioAction::Write { .. } => {
             let mut chip = gpio.lock().expect("gpio mutex poisoned");
             match action {
-                GpioAction::SetMode { mode } => {
-                    chip.set_mode(pin, *mode).map(|()| Response::ok())
-                }
-                GpioAction::GetMode => chip
-                    .mode(pin)
-                    .map(|mode| Response::number(mode as u32)),
+                GpioAction::SetMode { mode } => chip.set_mode(pin, *mode).map(|()| Response::ok()),
+                GpioAction::GetMode => chip.mode(pin).map(|mode| Response::number(mode as u32)),
                 GpioAction::SetPull { pull } => chip
                     .set_pull_mode(pin, pull_mode(*pull))
                     .map(|()| Response::ok()),
