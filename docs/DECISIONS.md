@@ -87,3 +87,18 @@ branch and require a later deployment decision before they can reach that Pi.
 Version 1 timestamps are Linux `CLOCK_MONOTONIC` nanoseconds with a per-boot,
 unspecified epoch. A timestamp is not UTC and is not comparable across reboots
 without a separately recorded clock-correlation sample.
+
+## 2026-08-16: Decouple notification sampling and bound report queues
+
+Status: accepted
+
+Notification sources implement a backend-independent sampler contract and feed
+the transport in caller-bounded batches. The contract preserves 32-bit tick
+wrap and complete bank levels without assigning timing guarantees to a backend
+that has not passed hardware acceptance.
+
+Each in-band notification handle has a bounded 256-report queue. A full queue
+or disconnected consumer closes that handle fail-closed instead of allowing
+unbounded memory growth. This behavior remains a transport foundation rather
+than a pigpio callback conformance claim. Attaching a DMA, MMIO, or kernel GPIO
+sampler requires a separate implementation and hardware timing decision.

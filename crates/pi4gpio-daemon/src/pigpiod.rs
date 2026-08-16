@@ -362,7 +362,7 @@ fn expected_extension_bytes(command: u32) -> Option<usize> {
 async fn stream_notifications(
     reader: &mut tokio::net::tcp::OwnedReadHalf,
     writer: &mut tokio::net::tcp::OwnedWriteHalf,
-    mut receiver: tokio::sync::mpsc::UnboundedReceiver<NotificationReport>,
+    mut receiver: tokio::sync::mpsc::Receiver<NotificationReport>,
 ) -> io::Result<()> {
     loop {
         tokio::select! {
