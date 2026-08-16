@@ -102,3 +102,20 @@ or disconnected consumer closes that handle fail-closed instead of allowing
 unbounded memory growth. This behavior remains a transport foundation rather
 than a pigpio callback conformance claim. Attaching a DMA, MMIO, or kernel GPIO
 sampler requires a separate implementation and hardware timing decision.
+
+## 2026-08-16: Model DMA sampling before privileged hardware integration
+
+Status: accepted
+
+The first DMA sampling increment is a hardware-free logical model. It uses a
+5 microsecond default and the 1, 2, 4, 5, 8, and 10 microsecond compatibility
+periods, PCM DREQ pacing, a bounded power-of-two sample ring, and explicit
+overrun failure. Logical descriptors alternate GPIO bank 0 capture and a
+PCM-paced delay and form a closed ring, but contain no physical addresses or
+binary BCM2711 control blocks.
+
+The plan declares PCM pacing, GPIO bank 0 read access, and a kernel-assigned DMA
+channel as resources. A later privileged component must translate the plan,
+allocate coherent memory, acquire resources atomically, and stop safely on an
+overrun. The main daemon will not gain direct `/dev/mem` access as part of this
+decision. Building or loading that kernel component requires separate review.

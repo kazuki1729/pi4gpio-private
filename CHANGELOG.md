@@ -7,6 +7,7 @@
 - Added opt-in, loopback-only pigpiod adapters for basic GPIO commands 0-4 and hardware PWM command 86, with official argument error codes and shared typed hardware dispatch.
 - Added read-only pigpiod query adapters for the monotonic microsecond tick and Raspberry Pi hardware revision.
 - Added a loopback-only pigpiod in-band notification transport foundation with bounded handles, begin/pause/close control, disconnect cleanup, 12-byte report framing, a pluggable sampler contract, and bounded fail-closed report queues; continuous external GPIO sampling is not yet attached.
+- Added a hardware-free BCM2711 DMA sampling plan with a 5 us PCM-paced default, bounded power-of-two rings, logical descriptor compilation, kernel-mediated resource requirements, deterministic tick derivation, and explicit overrun detection; no privileged DMA backend is attached.
 - Added a typed internal command model while preserving the native protocol version 1 wire format.
 - Added a deterministic, hardware-free GPIO timeline compiler and scheduler foundation for later PWM and waveform work; no new runtime capability is exposed yet.
 - Added generation-bound resource leases so stale ownership state cannot release a newer owner's handle.
