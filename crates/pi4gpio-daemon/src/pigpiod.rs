@@ -278,11 +278,11 @@ async fn write_result(
 
 fn response_result_code(response: &Response, command_number: u32) -> i32 {
     if response.ok {
-        if let Some(number) = response.number {
-            return number as i32;
+        if command_number == PI_CMD_MODEG {
+            return response.number.unwrap_or(0) as i32;
         }
-        if let Some(value) = response.value {
-            return i32::from(value);
+        if command_number == PI_CMD_READ {
+            return i32::from(response.value.unwrap_or(false));
         }
         return 0;
     }
@@ -600,6 +600,7 @@ mod tests {
             0
         );
         assert_eq!(response_result_code(&Response::value(true), PI_CMD_READ), 1);
+        assert_eq!(response_result_code(&Response::value(true), PI_CMD_WRITE), 0);
         assert_eq!(response_result_code(&Response::number(7), PI_CMD_MODEG), 7);
         assert_eq!(
             response_result_code(&Response::locked_by("another-client"), PI_CMD_HP),

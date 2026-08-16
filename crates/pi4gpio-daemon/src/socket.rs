@@ -500,7 +500,7 @@ fn handle_gpio(pin: u32, action: &GpioAction, gpio: &Mutex<GpioChip>) -> Respons
                     let level = if *value { Level::High } else { Level::Low };
                     chip.claim_output(pin)
                         .and_then(|()| chip.write(pin, level))
-                        .map(|()| Response::ok())
+                        .map(|()| Response::value(*value))
                 }
                 _ => unreachable!(),
             }
