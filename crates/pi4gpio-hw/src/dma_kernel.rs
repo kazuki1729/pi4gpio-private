@@ -10,9 +10,9 @@ use std::mem::size_of;
 use thiserror::Error;
 
 use crate::dma_sampling::{
-    CompiledDmaSamplingPlan, DmaChannelPolicy, DmaPacer, DmaSampleRingModel,
-    DmaSamplingConfig, DmaSamplingError, DmaSamplingResource, DMA_SAMPLING_RESOURCES,
-    MAX_RING_SAMPLES, MIN_RING_SAMPLES, SUPPORTED_SAMPLE_PERIODS_US,
+    CompiledDmaSamplingPlan, DmaChannelPolicy, DmaPacer, DmaSampleRingModel, DmaSamplingConfig,
+    DmaSamplingError, DmaSamplingResource, DMA_SAMPLING_RESOURCES, MAX_RING_SAMPLES,
+    MIN_RING_SAMPLES, SUPPORTED_SAMPLE_PERIODS_US,
 };
 
 pub const KERNEL_DMA_ABI_VERSION_V1: u16 = 1;
@@ -485,9 +485,7 @@ fn validate_header<T>(header: KernelDmaAbiHeader) -> Result<(), KernelDmaHelperE
     validate_reserved("header.reserved", &header.reserved)
 }
 
-fn validate_lease_request(
-    request: KernelDmaLeaseRequestV1,
-) -> Result<(), KernelDmaHelperError> {
+fn validate_lease_request(request: KernelDmaLeaseRequestV1) -> Result<(), KernelDmaHelperError> {
     validate_header::<KernelDmaLeaseRequestV1>(request.header)?;
     validate_reserved("lease.reserved", &request.reserved)
 }
@@ -514,7 +512,9 @@ fn stop_response(stopped: StoppedSession, already_stopped: bool) -> KernelDmaSto
 pub enum KernelDmaHelperError {
     #[error("kernel DMA helper ABI version {requested} is unsupported; supported version is {supported}")]
     UnsupportedAbiVersion { requested: u16, supported: u16 },
-    #[error("kernel DMA helper structure is {actual} bytes; at least {minimum} bytes are required")]
+    #[error(
+        "kernel DMA helper structure is {actual} bytes; at least {minimum} bytes are required"
+    )]
     StructureTooSmall { actual: u16, minimum: u16 },
     #[error("kernel DMA helper flags 0x{flags:x} are unsupported")]
     UnsupportedFlags { flags: u32 },
@@ -614,10 +614,7 @@ mod tests {
         assert_eq!(response.lease_id, 1);
         assert_ne!(response.mmap_token, 0);
         assert_eq!(response.ring_bytes, MIN_RING_SAMPLES as u64 * 4);
-        assert_eq!(
-            response.buffer_flags,
-            KERNEL_DMA_BUFFER_FLAG_READ_ONLY_MMAP
-        );
+        assert_eq!(response.buffer_flags, KERNEL_DMA_BUFFER_FLAG_READ_ONLY_MMAP);
         let status = helper
             .status(KernelDmaLeaseRequestV1::new(response.lease_id))
             .unwrap();
@@ -740,7 +737,9 @@ mod tests {
         helper.close();
 
         assert!(helper.active_resources().is_empty());
-        let stopped = helper.stop(KernelDmaLeaseRequestV1::new(first.lease_id)).unwrap();
+        let stopped = helper
+            .stop(KernelDmaLeaseRequestV1::new(first.lease_id))
+            .unwrap();
         assert_eq!(stopped.reason, KERNEL_DMA_STOP_REASON_FILE_CLOSED);
         assert_eq!(stopped.final_producer_sequence, 1);
 
