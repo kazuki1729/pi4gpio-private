@@ -144,3 +144,27 @@ freeing remain kernel-owned for the same device and lifetime; user space never
 receives a physical or DMA address. Assigning ioctl numbers, implementing the
 kernel component, mapping coherent memory, and translating logical descriptors
 to BCM2711 control blocks require separate review and hardware validation.
+
+## 2026-08-17: Reserve BCM2711 resources instead of forcing a generic DMAEngine chain
+
+Status: accepted
+
+The Raspberry Pi `bcm2835-dma` provider exposes slave, cyclic, and memory-copy
+operations but does not implement the interleaved preparation callback. Its
+cyclic operation selects one direction and one slave peripheral address. That
+contract cannot represent alternating GPIO-register-to-memory capture and
+memory-to-PCM-FIFO pacing in one closed chain.
+
+The first operational helper will therefore use a BCM2711-specific DMA control
+block chain on a channel explicitly reserved outside the generic provider's
+channel mask. It must acquire the DMA channel, PCM pacer, and GPIO bank 0 read
+resource atomically. If PCM/I2S audio or another driver owns any required
+resource, sampling fails closed instead of stealing it. Simultaneous PCM audio
+and this sampling backend are not an initial goal.
+
+Private development first adds only a fixed-width C UAPI layout, cross-language
+size checks, Kconfig and Device Tree requirements, and a module skeleton whose
+initialization always returns `EOPNOTSUPP`. It assigns no ioctl numbers and has
+no DMA allocation, MMIO, device node, mmap, or hardware access. An overlay is
+not generated until the target Pi kernel, expanded Device Tree, DMA channel
+mask, IRQ, and PCM binding state have been observed.
