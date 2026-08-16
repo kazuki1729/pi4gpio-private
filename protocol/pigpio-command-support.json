@@ -17,8 +17,8 @@
     {"name": "PRS", "number": 6, "status": "not_implemented", "test": null},
     {"name": "PFS", "number": 7, "status": "not_implemented", "test": null},
     {"name": "SERVO", "number": 8, "status": "not_implemented", "test": null},
-    {"name": "TICK", "number": 16, "status": "not_implemented", "test": null},
-    {"name": "HWVER", "number": 17, "status": "not_implemented", "test": null},
+    {"name": "TICK", "number": 16, "status": "implemented", "test": "crates/pi4gpio-daemon/src/pigpiod.rs::tests::read_only_query_commands_ignore_header_parameters"},
+    {"name": "HWVER", "number": 17, "status": "implemented", "test": "crates/pi4gpio-daemon/src/pigpiod.rs::tests::read_only_query_commands_ignore_header_parameters"},
     {"name": "NO", "number": 18, "status": "not_implemented", "test": null},
     {"name": "HP", "number": 86, "status": "implemented", "test": "crates/pi4gpio-daemon/src/pigpiod.rs::tests::command_86_fixture_translates_to_shared_pwm_command"}
   ]

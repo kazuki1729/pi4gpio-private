@@ -3,7 +3,7 @@
 use crate::client::ClientId;
 use crate::command::{
     Command, CommandFrontend, EdgeEvent, GpioAction, HardwareCommand, I2cAction, NativeFrontend,
-    Pull, PwmAction, SpiAction, UartAction,
+    Pull, PwmAction, QueryAction, SpiAction, UartAction,
 };
 use crate::config::Config;
 use crate::lock::{BusId, LockTable, ResourceLease};
@@ -17,6 +17,7 @@ use pi4gpio_hw::spi::SpiDevice;
 use pi4gpio_hw::uart::UartPort;
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
+use std::fs;
 use std::io;
 use std::os::unix::fs::FileTypeExt;
 use std::os::unix::net::UnixStream as StdUnixStream;
@@ -332,6 +333,13 @@ fn dispatch(
         return Response::ok();
     }
 
+    if let Command::Query(action) = command {
+        return match action {
+            QueryAction::Tick => Response::number((monotonic_now_ns() / 1_000) as u32),
+            QueryAction::HardwareRevision => Response::number(hardware_revision()),
+        };
+    }
+
     let Command::Hardware(hardware) = command else {
         unreachable!("hello and release commands returned before hardware dispatch")
     };
@@ -374,6 +382,24 @@ fn dispatch(
             action,
         } => handle_uart(*port, *baud_rate, action, &peripherals.handles.uart),
     }
+}
+
+fn hardware_revision() -> u32 {
+    fs::read_to_string("/proc/cpuinfo")
+        .ok()
+        .and_then(|cpuinfo| parse_hardware_revision(&cpuinfo))
+        .unwrap_or(0)
+}
+
+fn parse_hardware_revision(cpuinfo: &str) -> Option<u32> {
+    cpuinfo.lines().find_map(|line| {
+        let (key, value) = line.split_once(':')?;
+        if key.trim() != "Revision" {
+            return None;
+        }
+        let value = value.trim().strip_prefix("0x").unwrap_or(value.trim());
+        u32::from_str_radix(value, 16).ok()
+    })
 }
 
 fn handle_pwm(
@@ -795,6 +821,18 @@ mod tests {
             "pi4gpio-{label}-{}-{unique}.sock",
             std::process::id()
         ))
+    }
+
+    #[test]
+    fn raspberry_pi_revision_is_parsed_as_hexadecimal() {
+        let cpuinfo = "Processor\t: ARMv7 Processor rev 3\nRevision\t: a03111\n";
+        assert_eq!(parse_hardware_revision(cpuinfo), Some(0x00a0_3111));
+        assert_eq!(
+            parse_hardware_revision("Revision: 0x100000e\n"),
+            Some(0x0100_000e)
+        );
+        assert_eq!(parse_hardware_revision("vendor_id: GenuineIntel\n"), None);
+        assert_eq!(parse_hardware_revision("Revision: invalid\n"), None);
     }
 
     #[test]

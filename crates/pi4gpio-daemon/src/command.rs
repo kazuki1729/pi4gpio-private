@@ -19,7 +19,14 @@ pub enum Command {
     Release {
         resource: BusId,
     },
+    Query(QueryAction),
     Hardware(HardwareCommand),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum QueryAction {
+    Tick,
+    HardwareRevision,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -461,6 +468,8 @@ mod tests {
             let actual_kind = match decoded {
                 Command::Hello { .. } => "hello",
                 Command::Release { .. } => "release",
+                Command::Query(QueryAction::Tick) => "pigpiod.tick",
+                Command::Query(QueryAction::HardwareRevision) => "pigpiod.hardware_revision",
                 Command::Hardware(HardwareCommand::Gpio {
                     action:
                         GpioAction::SetMode { .. }

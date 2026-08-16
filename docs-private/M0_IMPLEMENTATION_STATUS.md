@@ -15,16 +15,17 @@
 - 物理PWM channel単位のlease、GPIO alias競合拒否、release・切断時のfail-closed disable
 - pigpiod command 86 (`hardware_PWM`) のlittle-endian request decode、result response encode、公式error code対応、型付きPWM command変換fixture
 - pigpiod basic GPIO command 0-4（mode設定・取得、pull設定、read、write）の型付きGPIO command変換と公式argument error対応
-- 既定無効かつ`127.0.0.1:8888`固定のcommand 0-4・86限定pigpiod TCP listener
+- pigpiod read-only query command 16/17（monotonic microsecond tick、Raspberry Pi hardware revision）の内部query変換
+- 既定無効かつ`127.0.0.1:8888`固定のcommand 0-4・16・17・86限定pigpiod TCP listener
 - 非allowlist commandの`PI_UNKNOWN_COMMAND`応答、frame異常の明示error、TCP切断時のPWM ownership解放
 
 ## 未完了
 
-- command 5以降（86を除く）のpigpiod frontend adapter
+- command 5-15・18以降（86を除く）のpigpiod frontend adapter
 - hardware PWMの電気的波形受入と実環境配備
 - DMA waveform backend
 - native remote transportと認証・認可
-- pigpioとの比較conformance試験と、command 5以降（86を除く）の互換frontend
+- pigpioとの比較conformance試験と、command 5-15・18以降（86を除く）の互換frontend
 
 ## 運用上の境界
 
