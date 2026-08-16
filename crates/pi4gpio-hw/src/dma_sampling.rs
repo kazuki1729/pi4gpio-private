@@ -265,10 +265,7 @@ pub enum DmaSamplingError {
     #[error("sample cursor {cursor} is ahead of producer {producer}")]
     CursorAhead { cursor: u64, producer: u64 },
     #[error("DMA sample ring overran; {missed} samples were lost, oldest available is {oldest_available}")]
-    RingOverrun {
-        missed: u64,
-        oldest_available: u64,
-    },
+    RingOverrun { missed: u64, oldest_available: u64 },
 }
 
 #[cfg(test)]
@@ -289,7 +286,10 @@ mod tests {
 
         assert_eq!(plan.config().sample_period_us, 5);
         assert_eq!(plan.config().pacer, DmaPacer::Pcm);
-        assert_eq!(plan.config().channel_policy, DmaChannelPolicy::KernelAssigned);
+        assert_eq!(
+            plan.config().channel_policy,
+            DmaChannelPolicy::KernelAssigned
+        );
         assert_eq!(plan.coverage_us(), 20_480);
         assert_eq!(plan.required_resources(), DMA_SAMPLING_RESOURCES);
     }
