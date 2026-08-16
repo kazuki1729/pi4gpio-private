@@ -97,9 +97,7 @@ impl Default for NotificationHub {
 }
 
 impl NotificationHub {
-    pub fn open_in_band(
-        &self,
-    ) -> Result<(u32, Receiver<NotificationReport>), NotificationError> {
+    pub fn open_in_band(&self) -> Result<(u32, Receiver<NotificationReport>), NotificationError> {
         let mut inner = self.inner.lock().expect("notification mutex poisoned");
         let handle = inner
             .slots
