@@ -18,12 +18,14 @@
 - pigpiod read-only query command 16/17（monotonic microsecond tick、Raspberry Pi hardware revision）の内部query変換
 - pigpiod in-band notification command 19-21・99の32 handle上限、begin/pause/close、接続切断cleanup、12-byte report encode
 - 互換endpointのGPIO write前後のbank level変化をnotification reportへ変換する限定source
+- backend非依存`NotificationSampler`契約、1回の処理件数を制限するpump、handleごとの256 report有界queue、full・切断時のfail-closed解放
+- fake samplerによる外部edge、32 bit tick wrap、分割burst、backpressure、consumer切断のhardware非依存試験
 - 既定無効かつ`127.0.0.1:8888`固定のcommand 0-4・16・17・19-21・86・99限定pigpiod TCP listener
 - 非allowlist commandの`PI_UNKNOWN_COMMAND`応答、frame異常の明示error、TCP切断時のPWM ownership解放
 
 ## 未完了
 
-- 外部GPIO inputを連続観測するnotification source、watchdog/alive/event report、timing受入
+- `NotificationSampler`へ接続する外部GPIO input連続観測backend、watchdog/alive/event report、timing受入
 - legacy pipe notification command 18と、command 5-15・22以降（86・99を除く）のpigpiod frontend adapter
 - hardware PWMの電気的波形受入と実環境配備
 - DMA waveform backend
