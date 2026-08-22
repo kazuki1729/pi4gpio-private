@@ -30,6 +30,137 @@ pub const KERNEL_DMA_STOP_REASON_REQUESTED: u32 = 1;
 pub const KERNEL_DMA_STOP_REASON_RING_OVERRUN: u32 = 2;
 pub const KERNEL_DMA_STOP_REASON_FILE_CLOSED: u32 = 3;
 
+/// Hardware-independent ordering contract for releasing a future DMA session.
+///
+/// These steps deliberately describe safety boundaries rather than BCM2711
+/// register operations.  A privileged implementation must complete each step
+/// before advancing, and must retain memory and leases when a step fails.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KernelDmaStopStep {
+    HaltSampleProduction,
+    SynchronizeCallbacks,
+    RevokeRingMapping,
+    FreeCoherentRing,
+    ReleaseResources,
+}
+
+pub const KERNEL_DMA_STOP_STEPS: [KernelDmaStopStep; 5] = [
+    KernelDmaStopStep::HaltSampleProduction,
+    KernelDmaStopStep::SynchronizeCallbacks,
+    KernelDmaStopStep::RevokeRingMapping,
+    KernelDmaStopStep::FreeCoherentRing,
+    KernelDmaStopStep::ReleaseResources,
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KernelDmaStopState {
+    sample_production_running: bool,
+    callbacks_synchronized: bool,
+    ring_mapping_exposed: bool,
+    coherent_ring_allocated: bool,
+    resources_leased: bool,
+}
+
+impl KernelDmaStopState {
+    pub fn active() -> Self {
+        Self {
+            sample_production_running: true,
+            callbacks_synchronized: false,
+            ring_mapping_exposed: true,
+            coherent_ring_allocated: true,
+            resources_leased: true,
+        }
+    }
+
+    pub fn sample_production_running(self) -> bool {
+        self.sample_production_running
+    }
+
+    pub fn callbacks_synchronized(self) -> bool {
+        self.callbacks_synchronized
+    }
+
+    pub fn ring_mapping_exposed(self) -> bool {
+        self.ring_mapping_exposed
+    }
+
+    pub fn coherent_ring_allocated(self) -> bool {
+        self.coherent_ring_allocated
+    }
+
+    pub fn resources_leased(self) -> bool {
+        self.resources_leased
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KernelDmaStopSequence {
+    next_step: usize,
+    state: KernelDmaStopState,
+}
+
+impl Default for KernelDmaStopSequence {
+    fn default() -> Self {
+        Self {
+            next_step: 0,
+            state: KernelDmaStopState::active(),
+        }
+    }
+}
+
+impl KernelDmaStopSequence {
+    pub fn state(&self) -> KernelDmaStopState {
+        self.state
+    }
+
+    pub fn next_step(&self) -> Option<KernelDmaStopStep> {
+        KERNEL_DMA_STOP_STEPS.get(self.next_step).copied()
+    }
+
+    pub fn is_complete(&self) -> bool {
+        self.next_step == KERNEL_DMA_STOP_STEPS.len()
+    }
+
+    pub fn try_advance(
+        &mut self,
+        step: KernelDmaStopStep,
+        operation_succeeded: bool,
+    ) -> Result<(), KernelDmaHelperError> {
+        let Some(expected) = self.next_step() else {
+            return Ok(());
+        };
+        if step != expected {
+            return Err(KernelDmaHelperError::UnexpectedStopStep {
+                expected,
+                actual: step,
+            });
+        }
+        if !operation_succeeded {
+            return Err(KernelDmaHelperError::StopOperationFailed { step });
+        }
+
+        match step {
+            KernelDmaStopStep::HaltSampleProduction => {
+                self.state.sample_production_running = false;
+            }
+            KernelDmaStopStep::SynchronizeCallbacks => {
+                self.state.callbacks_synchronized = true;
+            }
+            KernelDmaStopStep::RevokeRingMapping => {
+                self.state.ring_mapping_exposed = false;
+            }
+            KernelDmaStopStep::FreeCoherentRing => {
+                self.state.coherent_ring_allocated = false;
+            }
+            KernelDmaStopStep::ReleaseResources => {
+                self.state.resources_leased = false;
+            }
+        }
+        self.next_step += 1;
+        Ok(())
+    }
+}
+
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KernelDmaAbiHeader {
@@ -540,6 +671,13 @@ pub enum KernelDmaHelperError {
     LeaseIdOverflow,
     #[error("kernel DMA ring byte size overflowed u64")]
     RingByteSizeOverflow,
+    #[error("kernel DMA stop step {actual:?} was requested before {expected:?}")]
+    UnexpectedStopStep {
+        expected: KernelDmaStopStep,
+        actual: KernelDmaStopStep,
+    },
+    #[error("kernel DMA stop operation failed at {step:?}; resources remain leased")]
+    StopOperationFailed { step: KernelDmaStopStep },
     #[error(transparent)]
     Sampling(#[from] DmaSamplingError),
 }
@@ -758,5 +896,79 @@ mod tests {
 
         let second = helper.start(small_request(0)).unwrap();
         assert_ne!(first.lease_id, second.lease_id);
+    }
+
+    #[test]
+    fn stop_sequence_releases_memory_and_resources_only_after_quiescence() {
+        let mut sequence = KernelDmaStopSequence::default();
+
+        for step in KERNEL_DMA_STOP_STEPS {
+            sequence.try_advance(step, true).unwrap();
+        }
+
+        let state = sequence.state();
+        assert!(sequence.is_complete());
+        assert!(!state.sample_production_running());
+        assert!(state.callbacks_synchronized());
+        assert!(!state.ring_mapping_exposed());
+        assert!(!state.coherent_ring_allocated());
+        assert!(!state.resources_leased());
+    }
+
+    #[test]
+    fn stop_sequence_rejects_out_of_order_release_without_mutation() {
+        let mut sequence = KernelDmaStopSequence::default();
+        let before = sequence.state();
+
+        assert_eq!(
+            sequence.try_advance(KernelDmaStopStep::FreeCoherentRing, true),
+            Err(KernelDmaHelperError::UnexpectedStopStep {
+                expected: KernelDmaStopStep::HaltSampleProduction,
+                actual: KernelDmaStopStep::FreeCoherentRing,
+            })
+        );
+        assert_eq!(sequence.state(), before);
+        assert_eq!(
+            sequence.next_step(),
+            Some(KernelDmaStopStep::HaltSampleProduction)
+        );
+    }
+
+    #[test]
+    fn failed_stop_operation_retains_resources_and_can_be_retried() {
+        let mut sequence = KernelDmaStopSequence::default();
+        sequence
+            .try_advance(KernelDmaStopStep::HaltSampleProduction, true)
+            .unwrap();
+        let before_failure = sequence.state();
+
+        assert_eq!(
+            sequence.try_advance(KernelDmaStopStep::SynchronizeCallbacks, false),
+            Err(KernelDmaHelperError::StopOperationFailed {
+                step: KernelDmaStopStep::SynchronizeCallbacks,
+            })
+        );
+        assert_eq!(sequence.state(), before_failure);
+        assert!(sequence.state().coherent_ring_allocated());
+        assert!(sequence.state().resources_leased());
+
+        sequence
+            .try_advance(KernelDmaStopStep::SynchronizeCallbacks, true)
+            .unwrap();
+        assert!(sequence.state().callbacks_synchronized());
+    }
+
+    #[test]
+    fn completed_stop_sequence_is_idempotent() {
+        let mut sequence = KernelDmaStopSequence::default();
+        for step in KERNEL_DMA_STOP_STEPS {
+            sequence.try_advance(step, true).unwrap();
+        }
+        let completed = sequence.state();
+
+        sequence
+            .try_advance(KernelDmaStopStep::ReleaseResources, false)
+            .unwrap();
+        assert_eq!(sequence.state(), completed);
     }
 }

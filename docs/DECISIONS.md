@@ -168,3 +168,16 @@ initialization always returns `EOPNOTSUPP`. It assigns no ioctl numbers and has
 no DMA allocation, MMIO, device node, mmap, or hardware access. An overlay is
 not generated until the target Pi kernel, expanded Device Tree, DMA channel
 mask, IRQ, and PCM binding state have been observed.
+
+## 2026-08-23: runtime実装前にDMA停止順序を抽象契約として固定する
+
+Status: accepted
+
+kernel DMA helperの停止処理は、sample生成停止、callback同期、read-only
+mapping失効、coherent ring解放、DMA・PCM・GPIO resource解放の順序を守る。
+途中の操作が失敗した場合は次の段階へ進まず、memoryとresource leaseを保持して
+retry可能な状態に留める。完了済み停止への再要求は状態を変えない。
+
+この決定はhardware非依存の状態機械とfake試験だけを追加する。BCM2711の
+register操作、kernel callback API、mmap失効方法、resource解放APIへの対応付けは
+対象kernelとDevice Treeを確認した後の別reviewとし、現段階では推測しない。
