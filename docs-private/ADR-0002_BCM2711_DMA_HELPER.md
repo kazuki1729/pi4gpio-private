@@ -89,4 +89,5 @@ Option Bは実装・保守・Device Tree検証の負担が最も大きい。一�
 4. [ ] 対象Piのkernel release、Device Tree、DMA mask、PCM bind状態を読み取り専用で確認する。
 5. [ ] 確認済みresourceだけを使用するoverlay案を作成する。
 6. [ ] ioctl番号、coherent memory、control block変換、停止順序を別reviewする。
+   - 2026-08-23: hardware非依存の停止順序モデルとfail-closed試験を追加した。BCM2711のregister・DMA callback・mmap・resource APIへの具体的な対応付けは、対象kernel確認と別reviewまで未実装とする。
 7. [ ] 分離実機でmodule load・unload・overrun・daemon crashを検証する。

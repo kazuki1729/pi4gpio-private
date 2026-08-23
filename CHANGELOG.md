@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- hardware非依存のkernel DMA停止順序モデルを追加し、callback同期前のmemory解放、mapping失効前の解放、途中失敗後のresource解放を順序検証で拒否するようにした。失敗時の状態保持、retry、完了後の冪等性をfake試験で確認し、実kernel・DMA・MMIO操作は追加していない。
+
 - Added bus-free native protocol version and capability negotiation without changing existing version 1 hardware requests.
 - Added a machine-readable pigpiod command support matrix that makes no compatibility claim until conformance tests exist.
 - Added opt-in, loopback-only pigpiod adapters for basic GPIO commands 0-4 and hardware PWM command 86, with official argument error codes and shared typed hardware dispatch.
