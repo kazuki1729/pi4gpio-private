@@ -8,10 +8,13 @@ CC ?= cc
 BUILD_DIR := build
 UAPI_TEST := $(BUILD_DIR)/uapi_layout_test
 
-.PHONY: uapi-test clean
+.PHONY: uapi-test uapi-test-32 clean
 
 uapi-test: $(UAPI_TEST)
 	$(UAPI_TEST)
+
+uapi-test-32: tests/uapi_layout_test.c include/uapi/linux/pi4gpio_dma.h
+	$(CC) -m32 -std=c11 -Wall -Wextra -Werror -Iinclude/uapi -fsyntax-only $<
 
 $(UAPI_TEST): tests/uapi_layout_test.c include/uapi/linux/pi4gpio_dma.h
 	mkdir -p $(BUILD_DIR)

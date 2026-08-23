@@ -196,3 +196,20 @@ leaseは`ENOENT`、stale leaseは`ESTALE`、停止済みleaseは`ESHUTDOWN`、se
 未知ioctl commandはLinux規約上`ENOTTY`だが、command番号自体をまだ割り当てない
 ため今回のadapter対象外とする。adapterはkernel call、device node、copy_from_user、
 mmap、DMA、MMIOを実行せず、hardware非依存のerror contractだけを検証する。
+
+## 2026-08-23: 固定幅ioctl ABI version 1を割り当てる
+
+Status: accepted
+
+kernel DMA helperのioctl typeにはLinux ioctl-number registryで未使用の文字`'4'`
+（0x34）を使用し、`0x00`から`0x1f`までの32 command枠を確保する。version 1は
+`CAPABILITIES=0x00`、`START=0x01`、`STATUS=0x02`、`ACKNOWLEDGE=0x03`、
+`STOP=0x04`とし、`0x05..0x0f`を互換なversion 1拡張、`0x10..0x1f`を
+非互換ABI revision用に予約する。
+
+各操作は固定幅requestとresponseを一つのenvelopeに入れた`_IOWR`とする。
+C/Rustで128、168、144、152、128 byteのlayoutを固定し、nativeと32-bitの
+C compileおよびRust testで一致を検証する。未知・予約commandは`ENOTTY`、将来の
+user copy失敗は`EFAULT`とするが、今回追加するのは番号・layout・error分類だけである。
+moduleは引き続き初期化時に`EOPNOTSUPP`を返し、ioctl callback、file operations、
+`copy_from_user`、`copy_to_user`、device node、mmap、DMA、MMIOは実装しない。

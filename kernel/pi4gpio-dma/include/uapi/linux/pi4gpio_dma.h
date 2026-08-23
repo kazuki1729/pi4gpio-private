@@ -2,6 +2,7 @@
 #ifndef _UAPI_LINUX_PI4GPIO_DMA_H
 #define _UAPI_LINUX_PI4GPIO_DMA_H
 
+#include <linux/ioctl.h>
 #include <linux/types.h>
 
 #define PI4GPIO_DMA_ABI_VERSION_V1 ((__u16)1)
@@ -19,9 +20,18 @@
 #define PI4GPIO_DMA_STOP_REASON_RING_OVERRUN ((__u32)2)
 #define PI4GPIO_DMA_STOP_REASON_FILE_CLOSED ((__u32)3)
 
+#define PI4GPIO_DMA_IOC_MAGIC '4'
+#define PI4GPIO_DMA_IOC_MAX_NR 0x1f
+
+#define PI4GPIO_DMA_IOC_CAPABILITIES_V1_NR 0x00
+#define PI4GPIO_DMA_IOC_START_V1_NR 0x01
+#define PI4GPIO_DMA_IOC_STATUS_V1_NR 0x02
+#define PI4GPIO_DMA_IOC_ACKNOWLEDGE_V1_NR 0x03
+#define PI4GPIO_DMA_IOC_STOP_V1_NR 0x04
+
 /*
  * Version 1 contains no pointers, platform-sized integers, physical
- * addresses, DMA addresses, ioctl numbers, enums, or bitfields.
+ * addresses, DMA addresses, enums, or bitfields.
  * Callers must zero every reserved field and every unsupported flag.
  */
 struct pi4gpio_dma_abi_header {
@@ -99,5 +109,51 @@ struct pi4gpio_dma_stop_response_v1 {
 	__u32 already_stopped;
 	__u64 reserved[3];
 };
+
+/*
+ * Every v1 command uses one fixed-width request/response envelope.  Command
+ * numbers 0x05..0x0f are reserved for compatible v1 extensions and
+ * 0x10..0x1f for incompatible ABI revisions.
+ */
+struct pi4gpio_dma_capabilities_ioctl_v1 {
+	struct pi4gpio_dma_capabilities_request_v1 request;
+	struct pi4gpio_dma_capabilities_v1 response;
+};
+
+struct pi4gpio_dma_start_ioctl_v1 {
+	struct pi4gpio_dma_start_request_v1 request;
+	struct pi4gpio_dma_start_response_v1 response;
+};
+
+struct pi4gpio_dma_status_ioctl_v1 {
+	struct pi4gpio_dma_lease_request_v1 request;
+	struct pi4gpio_dma_status_v1 response;
+};
+
+struct pi4gpio_dma_acknowledge_ioctl_v1 {
+	struct pi4gpio_dma_acknowledge_request_v1 request;
+	struct pi4gpio_dma_status_v1 response;
+};
+
+struct pi4gpio_dma_stop_ioctl_v1 {
+	struct pi4gpio_dma_lease_request_v1 request;
+	struct pi4gpio_dma_stop_response_v1 response;
+};
+
+#define PI4GPIO_DMA_IOC_CAPABILITIES_V1 \
+	_IOWR(PI4GPIO_DMA_IOC_MAGIC, PI4GPIO_DMA_IOC_CAPABILITIES_V1_NR, \
+	      struct pi4gpio_dma_capabilities_ioctl_v1)
+#define PI4GPIO_DMA_IOC_START_V1 \
+	_IOWR(PI4GPIO_DMA_IOC_MAGIC, PI4GPIO_DMA_IOC_START_V1_NR, \
+	      struct pi4gpio_dma_start_ioctl_v1)
+#define PI4GPIO_DMA_IOC_STATUS_V1 \
+	_IOWR(PI4GPIO_DMA_IOC_MAGIC, PI4GPIO_DMA_IOC_STATUS_V1_NR, \
+	      struct pi4gpio_dma_status_ioctl_v1)
+#define PI4GPIO_DMA_IOC_ACKNOWLEDGE_V1 \
+	_IOWR(PI4GPIO_DMA_IOC_MAGIC, PI4GPIO_DMA_IOC_ACKNOWLEDGE_V1_NR, \
+	      struct pi4gpio_dma_acknowledge_ioctl_v1)
+#define PI4GPIO_DMA_IOC_STOP_V1 \
+	_IOWR(PI4GPIO_DMA_IOC_MAGIC, PI4GPIO_DMA_IOC_STOP_V1_NR, \
+	      struct pi4gpio_dma_stop_ioctl_v1)
 
 #endif /* _UAPI_LINUX_PI4GPIO_DMA_H */

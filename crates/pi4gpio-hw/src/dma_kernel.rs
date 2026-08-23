@@ -1,9 +1,10 @@
 //! Versioned, hardware-free contract for a future kernel DMA helper.
 //!
-//! The fixed-width request and response types model a Linux UAPI without
-//! assigning ioctl numbers or issuing kernel calls.  The fake helper validates
-//! atomic resource ownership, read-only ring mapping metadata, producer and
-//! consumer positions, overrun shutdown, explicit stop, and file-close cleanup.
+//! The fixed-width request and response types model a Linux UAPI with stable
+//! ioctl command assignments but without issuing kernel calls.  The fake
+//! helper validates atomic resource ownership, read-only ring mapping metadata,
+//! producer and consumer positions, overrun shutdown, explicit stop, and
+//! file-close cleanup.
 
 use std::mem::size_of;
 
@@ -29,6 +30,37 @@ pub const KERNEL_DMA_FAULT_RING_OVERRUN: u32 = 1;
 pub const KERNEL_DMA_STOP_REASON_REQUESTED: u32 = 1;
 pub const KERNEL_DMA_STOP_REASON_RING_OVERRUN: u32 = 2;
 pub const KERNEL_DMA_STOP_REASON_FILE_CLOSED: u32 = 3;
+
+pub const KERNEL_DMA_IOC_MAGIC: u8 = b'4';
+pub const KERNEL_DMA_IOC_MAX_NR: u8 = 0x1f;
+pub const KERNEL_DMA_IOC_CAPABILITIES_V1_NR: u8 = 0x00;
+pub const KERNEL_DMA_IOC_START_V1_NR: u8 = 0x01;
+pub const KERNEL_DMA_IOC_STATUS_V1_NR: u8 = 0x02;
+pub const KERNEL_DMA_IOC_ACKNOWLEDGE_V1_NR: u8 = 0x03;
+pub const KERNEL_DMA_IOC_STOP_V1_NR: u8 = 0x04;
+
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KernelDmaIoctlCommandV1 {
+    Capabilities = KERNEL_DMA_IOC_CAPABILITIES_V1_NR,
+    Start = KERNEL_DMA_IOC_START_V1_NR,
+    Status = KERNEL_DMA_IOC_STATUS_V1_NR,
+    Acknowledge = KERNEL_DMA_IOC_ACKNOWLEDGE_V1_NR,
+    Stop = KERNEL_DMA_IOC_STOP_V1_NR,
+}
+
+impl KernelDmaIoctlCommandV1 {
+    pub fn from_number(number: u8) -> Result<Self, KernelDmaErrno> {
+        match number {
+            KERNEL_DMA_IOC_CAPABILITIES_V1_NR => Ok(Self::Capabilities),
+            KERNEL_DMA_IOC_START_V1_NR => Ok(Self::Start),
+            KERNEL_DMA_IOC_STATUS_V1_NR => Ok(Self::Status),
+            KERNEL_DMA_IOC_ACKNOWLEDGE_V1_NR => Ok(Self::Acknowledge),
+            KERNEL_DMA_IOC_STOP_V1_NR => Ok(Self::Stop),
+            _ => Err(KernelDmaErrno::NotTy),
+        }
+    }
+}
 
 /// Hardware-independent ordering contract for releasing a future DMA session.
 ///
@@ -310,6 +342,41 @@ pub struct KernelDmaStopResponseV1 {
     pub reserved: [u64; 3],
 }
 
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KernelDmaCapabilitiesIoctlV1 {
+    pub request: KernelDmaCapabilitiesRequestV1,
+    pub response: KernelDmaCapabilitiesV1,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KernelDmaStartIoctlV1 {
+    pub request: KernelDmaStartRequestV1,
+    pub response: KernelDmaStartResponseV1,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KernelDmaStatusIoctlV1 {
+    pub request: KernelDmaLeaseRequestV1,
+    pub response: KernelDmaStatusV1,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KernelDmaAcknowledgeIoctlV1 {
+    pub request: KernelDmaAcknowledgeRequestV1,
+    pub response: KernelDmaStatusV1,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KernelDmaStopIoctlV1 {
+    pub request: KernelDmaLeaseRequestV1,
+    pub response: KernelDmaStopResponseV1,
+}
+
 pub trait KernelDmaHelper {
     fn capabilities(
         &self,
@@ -341,11 +408,13 @@ pub trait KernelDmaHelper {
 
 /// Stable Linux errno classes for the future userspace boundary.
 ///
-/// The adapter intentionally assigns no ioctl command numbers and performs no
-/// kernel calls.  It keeps rich internal errors inside the helper while
-/// defining the negative return codes a future ioctl callback must expose.
+/// The adapter performs no kernel calls. It keeps rich internal errors inside
+/// the helper while defining the negative return codes a future ioctl callback
+/// must expose.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum KernelDmaErrno {
+    #[error("kernel DMA ioctl command is unknown")]
+    NotTy,
     #[error("kernel DMA protocol version is unsupported")]
     ProtocolNotSupported,
     #[error("kernel DMA request contains an invalid argument")]
@@ -369,6 +438,7 @@ pub enum KernelDmaErrno {
 impl KernelDmaErrno {
     pub fn raw_os_error(self) -> i32 {
         match self {
+            Self::NotTy => libc::ENOTTY,
             Self::ProtocolNotSupported => libc::EPROTONOSUPPORT,
             Self::InvalidArgument => libc::EINVAL,
             Self::ResourceBusy => libc::EBUSY,
@@ -873,6 +943,34 @@ mod tests {
         assert_eq!(size_of::<KernelDmaAcknowledgeRequestV1>(), 64);
         assert_eq!(size_of::<KernelDmaStatusV1>(), 88);
         assert_eq!(size_of::<KernelDmaStopResponseV1>(), 72);
+        assert_eq!(size_of::<KernelDmaCapabilitiesIoctlV1>(), 128);
+        assert_eq!(size_of::<KernelDmaStartIoctlV1>(), 168);
+        assert_eq!(size_of::<KernelDmaStatusIoctlV1>(), 144);
+        assert_eq!(size_of::<KernelDmaAcknowledgeIoctlV1>(), 152);
+        assert_eq!(size_of::<KernelDmaStopIoctlV1>(), 128);
+    }
+
+    #[test]
+    fn ioctl_command_numbers_are_stable_and_reserved_numbers_are_rejected() {
+        assert_eq!(KERNEL_DMA_IOC_MAGIC, b'4');
+        assert_eq!(KERNEL_DMA_IOC_MAX_NR, 0x1f);
+        for (number, expected) in [
+            (0x00, KernelDmaIoctlCommandV1::Capabilities),
+            (0x01, KernelDmaIoctlCommandV1::Start),
+            (0x02, KernelDmaIoctlCommandV1::Status),
+            (0x03, KernelDmaIoctlCommandV1::Acknowledge),
+            (0x04, KernelDmaIoctlCommandV1::Stop),
+        ] {
+            assert_eq!(KernelDmaIoctlCommandV1::from_number(number), Ok(expected));
+        }
+        assert_eq!(
+            KernelDmaIoctlCommandV1::from_number(0x05),
+            Err(KernelDmaErrno::NotTy)
+        );
+        assert_eq!(
+            KernelDmaIoctlCommandV1::from_number(0x20),
+            Err(KernelDmaErrno::NotTy)
+        );
     }
 
     #[test]
@@ -1126,6 +1224,7 @@ mod tests {
     #[test]
     fn errno_classes_have_linux_kernel_return_codes() {
         for (error, expected) in [
+            (KernelDmaErrno::NotTy, libc::ENOTTY),
             (KernelDmaErrno::ProtocolNotSupported, libc::EPROTONOSUPPORT),
             (KernelDmaErrno::InvalidArgument, libc::EINVAL),
             (KernelDmaErrno::ResourceBusy, libc::EBUSY),

@@ -27,7 +27,7 @@ main daemonへ`/dev/mem`権限を与えず、DMA channel、PCM、GPIO、coherent
 
 PCM pacerは排他的resourceとし、PCM/I2S audioとの同時利用を初期実装の非目標とする。停止・overrun・file closeではkernel側がDMAとPCM DREQを停止し、callback同期後にcoherent memoryとresourceを解放する。
 
-最初のincrementは固定幅C UAPI header、layout試験、Kconfig、Device Tree設計条件、必ずloadを拒否するcompile-only skeletonに限定する。ioctl番号、runtime API、overlay、module load、実機配備は別承認とする。
+最初のincrementは固定幅C UAPI header、layout試験、Kconfig、Device Tree設計条件、必ずloadを拒否するcompile-only skeletonに限定した。続くhardware非依存incrementでioctl番号とerrno境界まで固定するが、runtime API、overlay、module load、実機配備は別承認とする。
 
 ## Options Considered
 
@@ -88,7 +88,8 @@ Option Bは実装・保守・Device Tree検証の負担が最も大きい。一�
 3. [x] Device Tree resource予約の必須条件と停止条件を文書化する。
 4. [ ] 対象Piのkernel release、Device Tree、DMA mask、PCM bind状態を読み取り専用で確認する。
 5. [ ] 確認済みresourceだけを使用するoverlay案を作成する。
-6. [ ] ioctl番号、coherent memory、control block変換、停止順序を別reviewする。
+6. [ ] ioctl ABI、coherent memory、control block変換、停止順序を別reviewする。
    - 2026-08-23: hardware非依存の停止順序モデルとfail-closed試験を追加した。BCM2711のregister・DMA callback・mmap・resource APIへの具体的な対応付けは、対象kernel確認と別reviewまで未実装とする。
    - 2026-08-23: ioctl番号を割り当てず、内部errorからLinux errnoへのhardware非依存変換adapterを追加した。未知commandの`ENOTTY`、copy_from_userの`EFAULT`、実kernel callbackはioctl番号とruntime APIのreviewまで未実装とする。
+   - 2026-08-23: ioctl magic `'4'`と32 command枠を確保し、`0x00..0x04`へ5本の固定幅`_IOWR` version 1 envelopeを割り当てた。C/Rust layout、native/32-bit encode、予約番号の`ENOTTY`分類をhardware非依存で検証した。ioctl callback、user copy、device node、mmap、coherent memory、control block変換は未実装とする。
 7. [ ] 分離実機でmodule load・unload・overrun・daemon crashを検証する。

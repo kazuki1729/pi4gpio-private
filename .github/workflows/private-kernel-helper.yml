@@ -14,14 +14,17 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - name: generic kernel headersと32-bit C toolchainを導入
+        run: sudo apt-get update && sudo apt-get install -y linux-headers-generic gcc-multilib
+
       - name: UAPI layoutを検証
         run: make -C kernel/pi4gpio-dma uapi-test
 
+      - name: 32-bit UAPI layoutを検証
+        run: make -C kernel/pi4gpio-dma uapi-test-32
+
       - name: compile-only guardを検証
         run: python3 -m unittest discover -s kernel/pi4gpio-dma/tests -p 'test_*.py' -v
-
-      - name: generic kernel headersを導入
-        run: sudo apt-get update && sudo apt-get install -y linux-headers-generic
 
       - name: module skeletonをコンパイル
         shell: bash

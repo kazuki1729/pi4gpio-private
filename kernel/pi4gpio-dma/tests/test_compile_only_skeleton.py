@@ -31,23 +31,46 @@ class CompileOnlySkeletonTest(unittest.TestCase):
             "ioremap(",
             "misc_register(",
             ".unlocked_ioctl",
+            ".compat_ioctl",
             ".mmap",
+            "copy_from_user(",
+            "copy_to_user(",
         ):
             self.assertNotIn(forbidden, source)
 
-    def test_uapi_does_not_expose_addresses_or_ioctl_numbers(self):
+    def test_uapi_exposes_only_fixed_width_addresses_free_ioctl_contract(self):
         source = UAPI.read_text(encoding="utf-8")
         for forbidden in (
             "dma_addr_t",
             "phys_addr_t",
             "uintptr_t",
             "size_t",
-            "_IO(",
-            "_IOR(",
-            "_IOW(",
-            "_IOWR(",
         ):
             self.assertNotIn(forbidden, source)
+
+        for forbidden_macro in ("_IO", "_IOR", "_IOW"):
+            self.assertIsNone(
+                re.search(rf"(?<![A-Z]){forbidden_macro}\s*\(", source),
+                f"{forbidden_macro} commands are not allowed",
+            )
+
+        expected = {
+            "PI4GPIO_DMA_IOC_CAPABILITIES_V1",
+            "PI4GPIO_DMA_IOC_START_V1",
+            "PI4GPIO_DMA_IOC_STATUS_V1",
+            "PI4GPIO_DMA_IOC_ACKNOWLEDGE_V1",
+            "PI4GPIO_DMA_IOC_STOP_V1",
+        }
+        actual = set(
+            re.findall(
+                r"#define\s+(PI4GPIO_DMA_IOC_[A-Z]+_V1)\s+\\\s*\n\s*_IOWR\(",
+                source,
+            )
+        )
+        self.assertEqual(actual, expected)
+        self.assertEqual(source.count("_IOWR("), len(expected))
+        self.assertIn("#define PI4GPIO_DMA_IOC_MAGIC '4'", source)
+        self.assertIn("#define PI4GPIO_DMA_IOC_MAX_NR 0x1f", source)
 
 
 if __name__ == "__main__":
