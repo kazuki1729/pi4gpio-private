@@ -181,3 +181,18 @@ retry可能な状態に留める。完了済み停止への再要求は状態を
 この決定はhardware非依存の状態機械とfake試験だけを追加する。BCM2711の
 register操作、kernel callback API、mmap失効方法、resource解放APIへの対応付けは
 対象kernelとDevice Treeを確認した後の別reviewとし、現段階では推測しない。
+
+## 2026-08-23: ioctl番号より先にerrno変換境界を固定する
+
+Status: accepted
+
+future kernel helperの既知操作は成功時0、失敗時はLinuxの負errnoを返す。
+内部の型付きerrorは利用者空間へ直接公開せず、ABI version不一致は
+`EPROTONOSUPPORT`、不正fieldは`EINVAL`、resource競合は`EBUSY`、存在しない
+leaseは`ENOENT`、stale leaseは`ESTALE`、停止済みleaseは`ESHUTDOWN`、sequence
+範囲違反は`ERANGE`、ring・値overflowは`EOVERFLOW`、内部停止失敗は`EIO`へ
+一箇所で変換する。
+
+未知ioctl commandはLinux規約上`ENOTTY`だが、command番号自体をまだ割り当てない
+ため今回のadapter対象外とする。adapterはkernel call、device node、copy_from_user、
+mmap、DMA、MMIOを実行せず、hardware非依存のerror contractだけを検証する。
