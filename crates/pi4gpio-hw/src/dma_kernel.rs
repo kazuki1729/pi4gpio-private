@@ -414,8 +414,9 @@ impl From<&KernelDmaHelperError> for KernelDmaErrno {
             KernelDmaHelperError::StaleLease { .. } => Self::Stale,
             KernelDmaHelperError::LeaseNotRunning { .. } => Self::Shutdown,
             KernelDmaHelperError::InvalidConsumerSequence { .. } => Self::Range,
-            KernelDmaHelperError::LeaseIdOverflow
-            | KernelDmaHelperError::RingByteSizeOverflow => Self::Overflow,
+            KernelDmaHelperError::LeaseIdOverflow | KernelDmaHelperError::RingByteSizeOverflow => {
+                Self::Overflow
+            }
             KernelDmaHelperError::UnexpectedStopStep { .. }
             | KernelDmaHelperError::StopOperationFailed { .. } => Self::InputOutput,
             KernelDmaHelperError::Sampling(error) => Self::from(error),
@@ -1198,9 +1199,7 @@ mod tests {
     #[test]
     fn sampling_errors_distinguish_arguments_ranges_and_overflow() {
         assert_eq!(
-            KernelDmaErrno::from(&DmaSamplingError::UnsupportedSamplePeriod {
-                requested_us: 3,
-            }),
+            KernelDmaErrno::from(&DmaSamplingError::UnsupportedSamplePeriod { requested_us: 3 }),
             KernelDmaErrno::InvalidArgument
         );
         assert_eq!(
