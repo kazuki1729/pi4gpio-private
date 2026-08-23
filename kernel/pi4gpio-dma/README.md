@@ -5,15 +5,16 @@
 ## 現在含まれるもの
 
 - Rust contractと同じ固定幅layoutを持つversion 1 C UAPI header
-- Cの`_Static_assert`によるsize・offset試験
+- ioctl magic `'4'`、32 command枠、5本のversion 1 `_IOWR` envelope
+- Cの`_Static_assert`によるsize・offset・command encode試験（native / 32-bit）
 - `ARCH_BCM2835 || COMPILE_TEST`向けKconfig skeleton
 - platform driverの形だけをcompileする非稼働module source
-- runtime APIとioctl番号が存在しないことを確認するPython試験
+- runtime APIとioctl callbackが存在しないことを確認するPython試験
 - Device Tree resource予約の設計条件
 
 ## 意図的に含まれないもの
 
-- ioctl command番号とfile operations
+- ioctl callbackとfile operations
 - device node、mmap、coherent DMA allocation
 - MMIO mapping、DMA channel取得、control block生成
 - PCM・GPIO register操作

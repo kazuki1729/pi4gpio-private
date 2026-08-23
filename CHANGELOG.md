@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- kernel DMA helperへioctl magic `'4'`、`0x00`から`0x1f`の32 command枠、5本の固定幅version 1 `_IOWR` envelopeを割り当て、C/Rust layout parity、native/32-bit command encode、予約番号の`ENOTTY`分類をhardware非依存で検証した。ioctl callback、user copy、device node、mmap、DMA・MMIO操作は追加していない。
 - ioctl番号やkernel callを追加せず、kernel DMA helperの内部errorをLinux errnoへ変換するhardware非依存adapterと分類試験を追加した。
 - hardware非依存のkernel DMA停止順序モデルを追加し、callback同期前のmemory解放、mapping失効前の解放、途中失敗後のresource解放を順序検証で拒否するようにした。失敗時の状態保持、retry、完了後の冪等性をfake試験で確認し、実kernel・DMA・MMIO操作は追加していない。
 
