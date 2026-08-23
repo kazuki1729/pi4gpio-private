@@ -25,6 +25,7 @@
 - version付き固定幅kernel DMA helper contract、zero reserved field・unknown flag拒否、atomic resource lease、opaque read-only mmap token、producer/consumer sequence、overrun停止、idempotent stop、file-close cleanupのfake試験
 - Rust contractと一致するC UAPI layout、固定size・offset試験、Kconfig、Device Tree resource条件、module loadを必ず拒否するBCM2711 compile-only skeleton、Private CI
 - hardware非依存のkernel DMA停止順序モデル（sample生成停止、callback同期、mapping失効、coherent ring解放、resource解放）、順序違反・途中失敗時のfail-closed保持、retry・完了後の冪等性試験
+- ioctl番号を割り当てないhardware非依存errno adapter、内部errorから`EPROTONOSUPPORT`・`EINVAL`・`EBUSY`・`ENOENT`・`ESTALE`・`ESHUTDOWN`・`ERANGE`・`EOVERFLOW`・`EIO`への変換、成功経路・error秘匿・close cleanup試験
 - 既定無効かつ`127.0.0.1:8888`固定のcommand 0-4・16・17・19-21・86・99限定pigpiod TCP listener
 - 非allowlist commandの`PI_UNKNOWN_COMMAND`応答、frame異常の明示error、TCP切断時のPWM ownership解放
 

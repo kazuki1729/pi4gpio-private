@@ -339,6 +339,157 @@ pub trait KernelDmaHelper {
     fn close(&mut self);
 }
 
+/// Stable Linux errno classes for the future userspace boundary.
+///
+/// The adapter intentionally assigns no ioctl command numbers and performs no
+/// kernel calls.  It keeps rich internal errors inside the helper while
+/// defining the negative return codes a future ioctl callback must expose.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum KernelDmaErrno {
+    #[error("kernel DMA protocol version is unsupported")]
+    ProtocolNotSupported,
+    #[error("kernel DMA request contains an invalid argument")]
+    InvalidArgument,
+    #[error("kernel DMA resources are busy")]
+    ResourceBusy,
+    #[error("kernel DMA lease does not exist")]
+    NoEntry,
+    #[error("kernel DMA lease is stale")]
+    Stale,
+    #[error("kernel DMA lease is shut down")]
+    Shutdown,
+    #[error("kernel DMA sequence is outside the valid range")]
+    Range,
+    #[error("kernel DMA value or ring state overflowed")]
+    Overflow,
+    #[error("kernel DMA helper encountered an internal I/O failure")]
+    InputOutput,
+}
+
+impl KernelDmaErrno {
+    pub fn raw_os_error(self) -> i32 {
+        match self {
+            Self::ProtocolNotSupported => libc::EPROTONOSUPPORT,
+            Self::InvalidArgument => libc::EINVAL,
+            Self::ResourceBusy => libc::EBUSY,
+            Self::NoEntry => libc::ENOENT,
+            Self::Stale => libc::ESTALE,
+            Self::Shutdown => libc::ESHUTDOWN,
+            Self::Range => libc::ERANGE,
+            Self::Overflow => libc::EOVERFLOW,
+            Self::InputOutput => libc::EIO,
+        }
+    }
+
+    pub fn kernel_return_code(self) -> i32 {
+        -self.raw_os_error()
+    }
+}
+
+impl From<&DmaSamplingError> for KernelDmaErrno {
+    fn from(error: &DmaSamplingError) -> Self {
+        match error {
+            DmaSamplingError::UnsupportedSamplePeriod { .. }
+            | DmaSamplingError::RingSamplesOutOfRange { .. }
+            | DmaSamplingError::RingSamplesNotPowerOfTwo { .. } => Self::InvalidArgument,
+            DmaSamplingError::DescriptorCountOverflow | DmaSamplingError::SequenceOverflow => {
+                Self::Overflow
+            }
+            DmaSamplingError::CursorAhead { .. } => Self::Range,
+            DmaSamplingError::RingOverrun { .. } => Self::Overflow,
+        }
+    }
+}
+
+impl From<&KernelDmaHelperError> for KernelDmaErrno {
+    fn from(error: &KernelDmaHelperError) -> Self {
+        match error {
+            KernelDmaHelperError::UnsupportedAbiVersion { .. } => Self::ProtocolNotSupported,
+            KernelDmaHelperError::StructureTooSmall { .. }
+            | KernelDmaHelperError::UnsupportedFlags { .. }
+            | KernelDmaHelperError::ReservedFieldNotZero { .. }
+            | KernelDmaHelperError::UnsupportedSampleFormat { .. } => Self::InvalidArgument,
+            KernelDmaHelperError::ResourcesBusy => Self::ResourceBusy,
+            KernelDmaHelperError::NoActiveLease => Self::NoEntry,
+            KernelDmaHelperError::StaleLease { .. } => Self::Stale,
+            KernelDmaHelperError::LeaseNotRunning { .. } => Self::Shutdown,
+            KernelDmaHelperError::InvalidConsumerSequence { .. } => Self::Range,
+            KernelDmaHelperError::LeaseIdOverflow | KernelDmaHelperError::RingByteSizeOverflow => {
+                Self::Overflow
+            }
+            KernelDmaHelperError::UnexpectedStopStep { .. }
+            | KernelDmaHelperError::StopOperationFailed { .. } => Self::InputOutput,
+            KernelDmaHelperError::Sampling(error) => Self::from(error),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct KernelDmaErrnoAdapter<H> {
+    helper: H,
+}
+
+impl<H> KernelDmaErrnoAdapter<H> {
+    pub fn new(helper: H) -> Self {
+        Self { helper }
+    }
+
+    pub fn into_inner(self) -> H {
+        self.helper
+    }
+}
+
+impl<H: KernelDmaHelper> KernelDmaErrnoAdapter<H> {
+    pub fn capabilities(
+        &self,
+        request: KernelDmaCapabilitiesRequestV1,
+    ) -> Result<KernelDmaCapabilitiesV1, KernelDmaErrno> {
+        self.helper
+            .capabilities(request)
+            .map_err(|error| KernelDmaErrno::from(&error))
+    }
+
+    pub fn start(
+        &mut self,
+        request: KernelDmaStartRequestV1,
+    ) -> Result<KernelDmaStartResponseV1, KernelDmaErrno> {
+        self.helper
+            .start(request)
+            .map_err(|error| KernelDmaErrno::from(&error))
+    }
+
+    pub fn status(
+        &self,
+        request: KernelDmaLeaseRequestV1,
+    ) -> Result<KernelDmaStatusV1, KernelDmaErrno> {
+        self.helper
+            .status(request)
+            .map_err(|error| KernelDmaErrno::from(&error))
+    }
+
+    pub fn acknowledge(
+        &mut self,
+        request: KernelDmaAcknowledgeRequestV1,
+    ) -> Result<KernelDmaStatusV1, KernelDmaErrno> {
+        self.helper
+            .acknowledge(request)
+            .map_err(|error| KernelDmaErrno::from(&error))
+    }
+
+    pub fn stop(
+        &mut self,
+        request: KernelDmaLeaseRequestV1,
+    ) -> Result<KernelDmaStopResponseV1, KernelDmaErrno> {
+        self.helper
+            .stop(request)
+            .map_err(|error| KernelDmaErrno::from(&error))
+    }
+
+    pub fn close(&mut self) {
+        self.helper.close();
+    }
+}
+
 #[derive(Debug)]
 struct ActiveSession {
     lease_id: u64,
@@ -970,5 +1121,151 @@ mod tests {
             .try_advance(KernelDmaStopStep::ReleaseResources, false)
             .unwrap();
         assert_eq!(sequence.state(), completed);
+    }
+
+    #[test]
+    fn errno_classes_have_linux_kernel_return_codes() {
+        for (error, expected) in [
+            (KernelDmaErrno::ProtocolNotSupported, libc::EPROTONOSUPPORT),
+            (KernelDmaErrno::InvalidArgument, libc::EINVAL),
+            (KernelDmaErrno::ResourceBusy, libc::EBUSY),
+            (KernelDmaErrno::NoEntry, libc::ENOENT),
+            (KernelDmaErrno::Stale, libc::ESTALE),
+            (KernelDmaErrno::Shutdown, libc::ESHUTDOWN),
+            (KernelDmaErrno::Range, libc::ERANGE),
+            (KernelDmaErrno::Overflow, libc::EOVERFLOW),
+            (KernelDmaErrno::InputOutput, libc::EIO),
+        ] {
+            assert_eq!(error.raw_os_error(), expected);
+            assert_eq!(error.kernel_return_code(), -expected);
+        }
+    }
+
+    #[test]
+    fn helper_errors_map_to_stable_errno_classes() {
+        let cases = [
+            (
+                KernelDmaHelperError::UnsupportedAbiVersion {
+                    requested: 2,
+                    supported: 1,
+                },
+                KernelDmaErrno::ProtocolNotSupported,
+            ),
+            (
+                KernelDmaHelperError::UnsupportedFlags { flags: 1 },
+                KernelDmaErrno::InvalidArgument,
+            ),
+            (
+                KernelDmaHelperError::ResourcesBusy,
+                KernelDmaErrno::ResourceBusy,
+            ),
+            (KernelDmaHelperError::NoActiveLease, KernelDmaErrno::NoEntry),
+            (
+                KernelDmaHelperError::StaleLease {
+                    requested: 1,
+                    active: 2,
+                },
+                KernelDmaErrno::Stale,
+            ),
+            (
+                KernelDmaHelperError::LeaseNotRunning { lease_id: 1 },
+                KernelDmaErrno::Shutdown,
+            ),
+            (
+                KernelDmaHelperError::InvalidConsumerSequence {
+                    requested: 3,
+                    current: 1,
+                    producer: 2,
+                },
+                KernelDmaErrno::Range,
+            ),
+            (
+                KernelDmaHelperError::LeaseIdOverflow,
+                KernelDmaErrno::Overflow,
+            ),
+            (
+                KernelDmaHelperError::StopOperationFailed {
+                    step: KernelDmaStopStep::SynchronizeCallbacks,
+                },
+                KernelDmaErrno::InputOutput,
+            ),
+        ];
+
+        for (error, expected) in cases {
+            assert_eq!(KernelDmaErrno::from(&error), expected);
+        }
+    }
+
+    #[test]
+    fn sampling_errors_distinguish_arguments_ranges_and_overflow() {
+        assert_eq!(
+            KernelDmaErrno::from(&DmaSamplingError::UnsupportedSamplePeriod { requested_us: 3 }),
+            KernelDmaErrno::InvalidArgument
+        );
+        assert_eq!(
+            KernelDmaErrno::from(&DmaSamplingError::CursorAhead {
+                cursor: 2,
+                producer: 1,
+            }),
+            KernelDmaErrno::Range
+        );
+        assert_eq!(
+            KernelDmaErrno::from(&DmaSamplingError::RingOverrun {
+                missed: 1,
+                oldest_available: 1,
+            }),
+            KernelDmaErrno::Overflow
+        );
+    }
+
+    #[test]
+    fn errno_adapter_preserves_success_and_hides_internal_error_details() {
+        let mut adapter = KernelDmaErrnoAdapter::new(FakeKernelDmaHelper::default());
+        let mut capabilities = KernelDmaCapabilitiesRequestV1::default();
+        capabilities.header.abi_version = 2;
+        assert_eq!(
+            adapter.capabilities(capabilities),
+            Err(KernelDmaErrno::ProtocolNotSupported)
+        );
+
+        let lease = adapter.start(small_request(7)).unwrap();
+
+        assert_eq!(
+            adapter.start(small_request(8)),
+            Err(KernelDmaErrno::ResourceBusy)
+        );
+        let status = adapter
+            .status(KernelDmaLeaseRequestV1::new(lease.lease_id))
+            .unwrap();
+        assert_eq!(status.client_cookie, 7);
+        assert_eq!(status.consumer_sequence, 0);
+        assert_eq!(
+            adapter.acknowledge(KernelDmaAcknowledgeRequestV1::new(lease.lease_id, 1)),
+            Err(KernelDmaErrno::Range)
+        );
+        assert_eq!(
+            adapter
+                .stop(KernelDmaLeaseRequestV1::new(lease.lease_id))
+                .unwrap()
+                .already_stopped,
+            0
+        );
+        assert_eq!(
+            adapter
+                .stop(KernelDmaLeaseRequestV1::new(lease.lease_id))
+                .unwrap()
+                .already_stopped,
+            1
+        );
+
+        adapter.start(small_request(9)).unwrap();
+        adapter.close();
+        let helper = adapter.into_inner();
+        assert!(helper.active_resources().is_empty());
+        let adapter = KernelDmaErrnoAdapter::new(helper);
+        assert_eq!(
+            adapter.status(KernelDmaLeaseRequestV1::new(lease.lease_id)),
+            Err(KernelDmaErrno::NoEntry)
+        );
     }
 }

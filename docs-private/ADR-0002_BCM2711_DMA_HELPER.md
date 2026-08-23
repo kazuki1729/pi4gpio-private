@@ -90,4 +90,5 @@ Option Bは実装・保守・Device Tree検証の負担が最も大きい。一�
 5. [ ] 確認済みresourceだけを使用するoverlay案を作成する。
 6. [ ] ioctl番号、coherent memory、control block変換、停止順序を別reviewする。
    - 2026-08-23: hardware非依存の停止順序モデルとfail-closed試験を追加した。BCM2711のregister・DMA callback・mmap・resource APIへの具体的な対応付けは、対象kernel確認と別reviewまで未実装とする。
+   - 2026-08-23: ioctl番号を割り当てず、内部errorからLinux errnoへのhardware非依存変換adapterを追加した。未知commandの`ENOTTY`、copy_from_userの`EFAULT`、実kernel callbackはioctl番号とruntime APIのreviewまで未実装とする。
 7. [ ] 分離実機でmodule load・unload・overrun・daemon crashを検証する。
