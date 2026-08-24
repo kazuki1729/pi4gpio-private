@@ -12,6 +12,8 @@
 - exact command decode、request-only user copy、zero response、`ENOTTY`・`EFAULT`・`EOPNOTSUPP`・positive backend returnの`EIO`変換
 - file operationsやdevice nodeへtransportが登録されていないことを確認するPython試験
 - Device Tree resource予約の設計条件
+- 対象kernel commit・tree・blobを固定した`pinned-kernel-source.json`
+- channel 6をgeneric poolから除外した後だけ取得できるprovider leaseのhardware-free C契約
 
 ## 意図的に含まれないもの
 
@@ -20,7 +22,8 @@
 - device node、mmap、coherent DMA allocation
 - MMIO mapping、DMA channel取得、control block生成
 - PCM・GPIO register操作
-- Device Tree overlay、channel番号、IRQ、address
+- 適用可能なDevice Tree overlay、runtime register／IRQ取得
+- `bcm2835-dma` provider patchとprovider API export
 - module load、Piへの配備、service変更
 
 ## Private compile確認
@@ -29,9 +32,14 @@ Ubuntuのuserspace headerでUAPI layoutを確認する場合:
 
 ```bash
 make -C kernel/pi4gpio-dma uapi-test
+make -C kernel/pi4gpio-dma provider-lease-test
 python3 -m unittest discover -s kernel/pi4gpio-dma/tests -p 'test_*.py' -v
 ```
 
 Linux kernel headersに対するexternal module compileはPrivate GitHub Actionsだけで実行する。生成された`.ko`はartifactとして保存・配布しない。
 
-対象Piのkernel version、Device Tree、DMA channel mask、DMAEngine client、PCM/I2S状態は読み取り専用で確認済みである。overlayとruntime resource実装へ進む前に、installed kernelに対応する正確なsource commit、専用channel候補、register subrange、IRQを固定する必要がある。
+対象Piのkernel version、Device Tree、DMA channel mask、DMAEngine client、PCM/I2S状態は
+読み取り専用で確認済みである。package changelogと公式repositoryからsource commit
+`89050b1059997d38d55462b323b099a6436dc10d`を固定し、channel 6、register subrange、IRQを
+provider-owned leaseの設計値として選んだ。次は固定sourceへopt-in reservation patchを作り、
+arm64 kernel buildと静的解析をhardware-freeで通す。overlay、module load、配備はまだ行わない。

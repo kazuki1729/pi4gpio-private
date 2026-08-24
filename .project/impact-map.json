@@ -137,7 +137,7 @@
       "rule_id": "bcm2711-kernel-dma-helper",
       "source": {
         "repository_id": "kazuki1729/pi4gpio-private",
-        "paths": ["kernel/pi4gpio-dma/**", ".github/workflows/private-kernel-helper.yml", "crates/pi4gpio-hw/src/dma_kernel.rs", "docs-private/ADR-0002_BCM2711_DMA_HELPER.md"]
+        "paths": ["kernel/pi4gpio-dma/**", ".github/workflows/private-kernel-helper.yml", "crates/pi4gpio-hw/src/dma_kernel.rs", "docs-private/ADR-000*.md"]
       },
       "relation": "validated_by",
       "triggers": ["uapi_changed", "kernel_skeleton_changed", "resource_model_changed", "kernel_ci_changed", "deployment_boundary_changed"],

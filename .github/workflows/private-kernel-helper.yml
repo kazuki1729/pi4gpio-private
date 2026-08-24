@@ -23,6 +23,9 @@ jobs:
       - name: 32-bit UAPI layoutを検証
         run: make -C kernel/pi4gpio-dma uapi-test-32
 
+      - name: provider lease契約を検証
+        run: make -C kernel/pi4gpio-dma provider-lease-test
+
       - name: compile-only guardを検証
         run: python3 -m unittest discover -s kernel/pi4gpio-dma/tests -p 'test_*.py' -v
 
