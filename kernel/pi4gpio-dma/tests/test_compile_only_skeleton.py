@@ -33,10 +33,44 @@ class CompileOnlySkeletonTest(unittest.TestCase):
             ".unlocked_ioctl",
             ".compat_ioctl",
             ".mmap",
-            "copy_from_user(",
-            "copy_to_user(",
         ):
             self.assertNotIn(forbidden, source)
+
+    def test_ioctl_transport_is_complete_but_not_registered(self):
+        source = DRIVER.read_text(encoding="utf-8")
+        transport = re.search(
+            r"pi4gpio_dma_ioctl_transport\(.*?\n\}",
+            source,
+            flags=re.DOTALL,
+        )
+        self.assertIsNotNone(transport)
+        body = transport.group(0)
+
+        for command in (
+            "PI4GPIO_DMA_IOC_CAPABILITIES_V1",
+            "PI4GPIO_DMA_IOC_START_V1",
+            "PI4GPIO_DMA_IOC_STATUS_V1",
+            "PI4GPIO_DMA_IOC_ACKNOWLEDGE_V1",
+            "PI4GPIO_DMA_IOC_STOP_V1",
+        ):
+            self.assertIn(f"case {command}:", source)
+
+        self.assertIn("payload = { }", body)
+        self.assertIn(
+            "copy_from_user(&payload, argument_pointer, layout.request_size)", body
+        )
+        self.assertIn(
+            "copy_to_user(argument_pointer, &payload, layout.total_size)", body
+        )
+        self.assertIn("if (!dispatch)", body)
+        self.assertIn("if (result > 0)", body)
+        self.assertEqual(body.count("copy_from_user("), 1)
+        self.assertEqual(body.count("copy_to_user("), 1)
+        for failure in ("-ENOTTY", "-EFAULT", "-EOPNOTSUPP", "-EIO"):
+            self.assertIn(failure, body)
+
+        self.assertNotIn("struct file_operations", source)
+        self.assertNotIn(".unlocked_ioctl", source)
 
     def test_uapi_exposes_only_fixed_width_addresses_free_ioctl_contract(self):
         source = UAPI.read_text(encoding="utf-8")

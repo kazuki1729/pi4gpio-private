@@ -213,3 +213,26 @@ C compileおよびRust testで一致を検証する。未知・予約commandは`
 user copy失敗は`EFAULT`とするが、今回追加するのは番号・layout・error分類だけである。
 moduleは引き続き初期化時に`EOPNOTSUPP`を返し、ioctl callback、file operations、
 `copy_from_user`、`copy_to_user`、device node、mmap、DMA、MMIOは実装しない。
+
+## 2026-08-25: ioctl transportをhardware backendから分離する
+
+Status: accepted
+
+対象Piの読み取り専用preflightでkernel `6.12.75+rpt-rpi-v8`、legacy DMA mask
+`0x07f5`、DMA40 mask `0x3000`、現在のMMC・SPI・HDMI client、disabled I2S、
+closed PCMを確認した。ただし空きchannelは時点依存であり、installed packageに対応する
+正確なkernel source commitも未固定なので、overlayとresource backendは実装しない。
+
+先にhardware非依存のioctl transportだけをcompileする。exact command以外は
+`ENOTTY`、request prefixのuser copy失敗は`EFAULT`、backend未接続は
+`EOPNOTSUPP`とする。payloadはzero初期化し、requestだけをcopy-inしてcaller由来の
+responseを消去する。backendは成功時0または負errnoだけを返し、正値は`EIO`へ
+fail-closed変換する。成功時だけ固定幅envelope全体をcopy-outする。
+
+transportは`file_operations`へ登録せず、module初期化も引き続き`EOPNOTSUPP`で拒否する。
+device node、mmap、DMA、MMIO、PCM、GPIO、Device Tree、service、実機出力は変更しない。
+固定幅layoutは32/64 bitで同一だが、将来の`.compat_ioctl`登録では
+`compat_ptr_ioctl`または同等のpointer変換を明示し、compat user pointerを直接仮定しない。
+また、既存DMA providerはmask対象外channelを操作しなくても広い`reg` resourceをmapする。
+mask除外だけでhelperへchannel subrangeを渡さず、provider instance分割とprovider拡張を
+比較してMMIO・IRQ・shared registerの非重複ownershipを決めるまでoverlayを停止する。

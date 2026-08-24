@@ -26,13 +26,14 @@
 - Rust contractと一致するC UAPI layout、固定size・offset試験、Kconfig、Device Tree resource条件、module loadを必ず拒否するBCM2711 compile-only skeleton、Private CI
 - hardware非依存のkernel DMA停止順序モデル（sample生成停止、callback同期、mapping失効、coherent ring解放、resource解放）、順序違反・途中失敗時のfail-closed保持、retry・完了後の冪等性試験
 - ioctl magic `'4'`、32 command枠、5本の固定幅version 1 `_IOWR` envelope、C/Rust layout parity、native/32-bit encode、予約番号の`ENOTTY`分類、内部errorから`EPROTONOSUPPORT`・`EINVAL`・`EBUSY`・`ENOENT`・`ESTALE`・`ESHUTDOWN`・`ERANGE`・`EOVERFLOW`・`EIO`へのhardware非依存変換試験
+- 対象Piのkernel・DMA mask・DMAEngine client・I2S/PCM状態の読み取り専用preflightと、file operationsへ未登録のioctl transport（request-only user copy、zero response、`ENOTTY`・`EFAULT`・`EOPNOTSUPP`・positive returnの`EIO`変換）
 - 既定無効かつ`127.0.0.1:8888`固定のcommand 0-4・16・17・19-21・86・99限定pigpiod TCP listener
 - 非allowlist commandの`PI_UNKNOWN_COMMAND`応答、frame異常の明示error、TCP切断時のPWM ownership解放
 
 ## 未完了
 
 - `NotificationSampler`へ接続する外部GPIO input連続観測backend、watchdog/alive/event report、timing受入
-- load可能なkernel component、ioctl callbackとuser copy、coherent DMA memory割当、read-only mmap、論理descriptorからBCM2711 control blockへの変換、実resource lease接続、抽象停止順序からBCM2711 runtime操作への対応付け、overrun時safe-state runtime、検証済みDevice Tree overlay
+- load可能なkernel component、file operationsへのioctl callback登録とbackend接続、coherent DMA memory割当、read-only mmap、論理descriptorからBCM2711 control blockへの変換、実resource lease接続、抽象停止順序からBCM2711 runtime操作への対応付け、overrun時safe-state runtime、検証済みDevice Tree overlay
 - legacy pipe notification command 18と、command 5-15・22以降（86・99を除く）のpigpiod frontend adapter
 - hardware PWMの電気的波形受入と実環境配備
 - DMA waveform backend
