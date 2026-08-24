@@ -1,6 +1,15 @@
 # M0 実装状況
 
-確認日: 2026-08-23
+確認日: 2026-08-25
+
+## provider-owned DMA lease contract
+
+- 対象kernel packageを公式source commit `89050b1059997d38d55462b323b099a6436dc10d`へ固定した。
+- legacy channel 6、register `0x7e007600/0x100`、interrupt `dma6` specifier 86を照合した。
+- providerがgeneric poolから除外したchannelだけを単一ownerへleaseし、quiesceとcallback同期後に
+  解放するhardware-free C contractを追加した。
+- 実際のprovider patch、Device Tree property、overlay、module load、DMA/MMIO、配備は未実装。
+- 次の停止点は固定sourceへのpatch適用、arm64 kernel build、静的解析である。
 
 ## 完了済み
 

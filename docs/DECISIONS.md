@@ -236,3 +236,25 @@ device node、mmap、DMA、MMIO、PCM、GPIO、Device Tree、service、実機出
 また、既存DMA providerはmask対象外channelを操作しなくても広い`reg` resourceをmapする。
 mask除外だけでhelperへchannel subrangeを渡さず、provider instance分割とprovider拡張を
 比較してMMIO・IRQ・shared registerの非重複ownershipを決めるまでoverlayを停止する。
+
+## 2026-08-25: DMA channel 6を既存provider所有の専用leaseにする
+
+Status: accepted
+
+対象kernel packageのchangelogからRaspberry Pi Linux commit
+`89050b1059997d38d55462b323b099a6436dc10d`を固定した。固定sourceと実機Device Treeを照合し、
+legacy channel 6を`0x7e007600/0x100`、interrupt `dma6` specifier 86として確認した。観測時点で
+generic clientはないが、patched kernelのboot確認までは予約成立を主張しない。
+
+既存`bcm2835-dma` providerを拡張し、Device Treeの明示的opt-inがある場合だけchannel 6を
+generic DMAEngine poolへ登録する前に除外する。providerが既存MMIO mappingとIRQを一意に所有し、
+helperへはopaque ownerとgenerationに束縛した単一leaseだけを提供する。helperはchannel subrange、
+physical address、DMA address、MMIO pointerを受け取らない。
+
+複数provider instanceへの分割は、固定sourceにinstance間shared IRQ判定の既知FIXMEがあり、
+Device Tree変更も大きいため初期方式には採用しない。mask bitだけを外した別helper mappingと、
+起動後の任意DMAEngine channel取得も採用しない。
+
+今回のincrementはsource manifest、hardware-free lease状態機械、host C/Python test、文書だけとする。
+provider patch、overlay、module load、MMIO、DMA、GPIO／PCM出力、service、配備は次のreviewまで
+実装しない。

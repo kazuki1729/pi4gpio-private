@@ -1,5 +1,11 @@
 # Changelog
 
+- 対象kernel package `1:6.12.75-1+rpt1`を公式Raspberry Pi Linux commit
+  `89050b1059997d38d55462b323b099a6436dc10d`へ固定し、channel 6のregister subrangeとIRQを
+  Device Treeと照合した。既存`bcm2835-dma` providerがgeneric poolから除外したchannelだけを
+  opaque leaseとして提供するhardware-free contractと試験を追加した。provider patch、overlay、
+  module load、MMIO、DMA、GPIO／PCM出力、service、配備は行っていない。
+
 ## Unreleased
 
 - 対象Piのkernel 6.12.75、Device Tree DMA mask、DMAEngine client、I2S bind、PCM open状態を読み取り専用で確認し、登録・実行されないkernel ioctl transport境界を追加した。exact command decode、request prefixだけの`copy_from_user`、zero response、`ENOTTY`・`EFAULT`・backend未接続の`EOPNOTSUPP`・positive backend returnの`EIO`変換、成功時の`copy_to_user`をcompile-onlyで検証する。module load、file operations登録、device node、DMA/MMIO、service・センサー操作は行っていない。

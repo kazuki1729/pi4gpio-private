@@ -87,8 +87,11 @@ Option Bは実装・保守・Device Tree検証の負担が最も大きい。一�
 1. [x] version 1 C UAPI headerとlayout試験を追加する。
 2. [x] compile-only Kconfigとload拒否module skeletonを追加する。
 3. [x] Device Tree resource予約の必須条件と停止条件を文書化する。
-4. [ ] 対象Piのkernel release、Device Tree、DMA mask、PCM bind状態を読み取り専用で確認する。
+4. [x] 対象Piのkernel release、Device Tree、DMA mask、PCM bind状態を読み取り専用で確認する。
 5. [ ] 確認済みresourceだけを使用するoverlay案を作成する。
+   - 2026-08-25: package changelogから公式source commitを固定し、ADR-0003でchannel 6の
+     provider-owned leaseを採用した。先に固定sourceへのprovider patchとarm64 buildを行い、
+     overlayはその後まで停止する。
 6. [ ] ioctl ABI、coherent memory、control block変換、停止順序を別reviewする。
    - 2026-08-23: hardware非依存の停止順序モデルとfail-closed試験を追加した。BCM2711のregister・DMA callback・mmap・resource APIへの具体的な対応付けは、対象kernel確認と別reviewまで未実装とする。
    - 2026-08-23: ioctl番号を割り当てず、内部errorからLinux errnoへのhardware非依存変換adapterを追加した。未知commandの`ENOTTY`、copy_from_userの`EFAULT`、実kernel callbackはioctl番号とruntime APIのreviewまで未実装とする。

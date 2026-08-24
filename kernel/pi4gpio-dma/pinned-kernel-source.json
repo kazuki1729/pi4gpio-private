@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0.0",
+  "target": {
+    "kernel_release": "6.12.75+rpt-rpi-v8",
+    "binary_package": "linux-image-6.12.75+rpt-rpi-v8",
+    "package_version": "1:6.12.75-1+rpt1",
+    "package_changelog_linux_commit": "89050b1059997d38d55462b323b099a6436dc10d"
+  },
+  "source": {
+    "repository": "https://github.com/raspberrypi/linux",
+    "commit": "89050b1059997d38d55462b323b099a6436dc10d",
+    "tree": "8e4e6be885cb5459945cc4151a2be9382d952020",
+    "committed_at": "2026-03-05T12:31:05Z",
+    "files": [
+      {
+        "path": "drivers/dma/bcm2835-dma.c",
+        "git_blob": "f0f17bc9373f2f209e75c761b5a04c412662fb3d",
+        "size": 44287
+      },
+      {
+        "path": "arch/arm/boot/dts/broadcom/bcm2711.dtsi",
+        "git_blob": "bb137d8da1a82141d58ed695a1403cf90d306e06",
+        "size": 26369
+      }
+    ]
+  },
+  "provider_lease_candidate": {
+    "channel": 6,
+    "legacy_channel_mask": "0x000007f5",
+    "register_bus_address": "0x7e007600",
+    "register_offset": "0x00000600",
+    "register_size": "0x00000100",
+    "interrupt_specifier": 86,
+    "interrupt_name": "dma6",
+    "observed_generic_client": null,
+    "reservation_proven": false
+  },
+  "runtime_boundary": {
+    "provider_owns_mmio": true,
+    "helper_maps_channel_subrange": false,
+    "device_tree_opt_in_required": true,
+    "module_load_authorized": false,
+    "hardware_acceptance_complete": false
+  }
+}
