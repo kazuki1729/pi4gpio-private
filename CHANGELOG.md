@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 対象Piのkernel 6.12.75、Device Tree DMA mask、DMAEngine client、I2S bind、PCM open状態を読み取り専用で確認し、登録・実行されないkernel ioctl transport境界を追加した。exact command decode、request prefixだけの`copy_from_user`、zero response、`ENOTTY`・`EFAULT`・backend未接続の`EOPNOTSUPP`・positive backend returnの`EIO`変換、成功時の`copy_to_user`をcompile-onlyで検証する。module load、file operations登録、device node、DMA/MMIO、service・センサー操作は行っていない。
 - kernel DMA helperへioctl magic `'4'`、`0x00`から`0x1f`の32 command枠、5本の固定幅version 1 `_IOWR` envelopeを割り当て、C/Rust layout parity、native/32-bit command encode、予約番号の`ENOTTY`分類をhardware非依存で検証した。ioctl callback、user copy、device node、mmap、DMA・MMIO操作は追加していない。
 - ioctl番号やkernel callを追加せず、kernel DMA helperの内部errorをLinux errnoへ変換するhardware非依存adapterと分類試験を追加した。
 - hardware非依存のkernel DMA停止順序モデルを追加し、callback同期前のmemory解放、mapping失効前の解放、途中失敗後のresource解放を順序検証で拒否するようにした。失敗時の状態保持、retry、完了後の冪等性をfake試験で確認し、実kernel・DMA・MMIO操作は追加していない。

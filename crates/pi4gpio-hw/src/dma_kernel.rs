@@ -415,6 +415,10 @@ pub trait KernelDmaHelper {
 pub enum KernelDmaErrno {
     #[error("kernel DMA ioctl command is unknown")]
     NotTy,
+    #[error("kernel DMA ioctl user buffer is inaccessible")]
+    BadAddress,
+    #[error("kernel DMA ioctl backend is not connected")]
+    OperationNotSupported,
     #[error("kernel DMA protocol version is unsupported")]
     ProtocolNotSupported,
     #[error("kernel DMA request contains an invalid argument")]
@@ -439,6 +443,8 @@ impl KernelDmaErrno {
     pub fn raw_os_error(self) -> i32 {
         match self {
             Self::NotTy => libc::ENOTTY,
+            Self::BadAddress => libc::EFAULT,
+            Self::OperationNotSupported => libc::EOPNOTSUPP,
             Self::ProtocolNotSupported => libc::EPROTONOSUPPORT,
             Self::InvalidArgument => libc::EINVAL,
             Self::ResourceBusy => libc::EBUSY,
@@ -1225,6 +1231,8 @@ mod tests {
     fn errno_classes_have_linux_kernel_return_codes() {
         for (error, expected) in [
             (KernelDmaErrno::NotTy, libc::ENOTTY),
+            (KernelDmaErrno::BadAddress, libc::EFAULT),
+            (KernelDmaErrno::OperationNotSupported, libc::EOPNOTSUPP),
             (KernelDmaErrno::ProtocolNotSupported, libc::EPROTONOSUPPORT),
             (KernelDmaErrno::InvalidArgument, libc::EINVAL),
             (KernelDmaErrno::ResourceBusy, libc::EBUSY),

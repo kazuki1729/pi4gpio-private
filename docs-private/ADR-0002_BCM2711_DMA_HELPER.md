@@ -78,6 +78,7 @@ Option Bは実装・保守・Device Tree検証の負担が最も大きい。一�
 - kernel helperのUAPIとRust contractを同じ固定layoutに保つ。
 - PCM/I2S audio使用中はsampling開始を拒否する。
 - Device TreeでDMA channelを安全に予約できるまでruntimeを実装しない。
+- provider maskのbit除外だけを予約とみなさない。既存providerの広い`reg` resourceとhelper subrangeのMMIO重複を避けるため、provider instance分割またはprovider拡張を別reviewする。
 - kernel branchごとのDMA40/legacy channel差異を検証する必要がある。
 - module・overlay・配備は実機証拠とrollback設計が得られるまで保留する。
 
@@ -92,4 +93,5 @@ Option Bは実装・保守・Device Tree検証の負担が最も大きい。一�
    - 2026-08-23: hardware非依存の停止順序モデルとfail-closed試験を追加した。BCM2711のregister・DMA callback・mmap・resource APIへの具体的な対応付けは、対象kernel確認と別reviewまで未実装とする。
    - 2026-08-23: ioctl番号を割り当てず、内部errorからLinux errnoへのhardware非依存変換adapterを追加した。未知commandの`ENOTTY`、copy_from_userの`EFAULT`、実kernel callbackはioctl番号とruntime APIのreviewまで未実装とする。
    - 2026-08-23: ioctl magic `'4'`と32 command枠を確保し、`0x00..0x04`へ5本の固定幅`_IOWR` version 1 envelopeを割り当てた。C/Rust layout、native/32-bit encode、予約番号の`ENOTTY`分類をhardware非依存で検証した。ioctl callback、user copy、device node、mmap、coherent memory、control block変換は未実装とする。
+   - 2026-08-25: 対象Piのkernel、Device Tree DMA mask、DMAEngine client、I2S/PCM状態を読み取り専用で確認した。登録されないioctl transportへexact command decode、request-only user copy、zero response、`ENOTTY`・`EFAULT`・`EOPNOTSUPP`・positive returnの`EIO`変換を追加した。source commit、専用channel、overlay、resource backend、file operations登録は未実装とする。
 7. [ ] 分離実機でmodule load・unload・overrun・daemon crashを検証する。
