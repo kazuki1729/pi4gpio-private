@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0.0",
+  "review_id": "pi4gpio-map-revision-2026-09-09",
+  "repository_id": "kazuki1729/pi4gpio-private",
+  "map_path": ".project/impact-map.json",
+  "reviewed_map_blob": "69ff3767dcec97f9b6b8ac5040acf641996cc496",
+  "result": "approved_new_map_revision",
+  "reviewed_at": "2026-09-09T19:17:41.5055079+09:00",
+  "review_basis": [
+    "前回固定map以後の変更をcommit単位で確認し、通知samplerと有界queueに関係する設計判断を既存rust実装規則へ、公開capability文書を既存Private-to-public規則へ分類した。",
+    "BCM2711 DMA helper、Private kernel CI、Rust wrapper、Private ADRの関係を専用bcm2711-kernel-dma-helper規則として追加した変更は、Private開発・Private運用・復旧台帳の境界と一致する。",
+    "意味レビュー記録自身をimpact-map-self-registration規則へ分類した。code、runtime、実機、service、運用証拠又はOURS Labs公開正本の変更・承認は生成しない。"
+  ]
+}

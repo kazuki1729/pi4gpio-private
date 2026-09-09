@@ -187,7 +187,7 @@
       "rule_id": "impact-map-self-registration",
       "source": {
         "repository_id": "kazuki1729/pi4gpio-private",
-        "paths": [".project/impact-map.json", "AGENTS.md"]
+        "paths": [".project/impact-map.json", "AGENTS.md", "impact/semantic-reviews/**"]
       },
       "relation": "indexed_by",
       "triggers": ["map_changed", "map_id_changed", "map_path_changed", "instruction_changed", "relationship_changed"],
