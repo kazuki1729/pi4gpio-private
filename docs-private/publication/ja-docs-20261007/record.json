@@ -1,0 +1,69 @@
+{
+  "project_id": "pi4gpio",
+  "private_repository": "kazuki1729/pi4gpio-private",
+  "public_repository": "ours-labs/pi4gpio",
+  "base_commit": "20a89ec473044d27dfe63119d48216ae69be2b41",
+  "candidate_commit": "b69dd119b434904e7e3e4c34e24f9755fff08978",
+  "changed_paths": [
+    "README.md",
+    "README.ja.md"
+  ],
+  "candidate_patch_sha256": "7c89707035ed8db60b8413628063388f58e3876a66bbab0aa19ce962003031f1",
+  "documents": [
+    {
+      "english_path": "README.md",
+      "japanese_path": "README.ja.md",
+      "source_commit": "20a89ec473044d27dfe63119d48216ae69be2b41",
+      "source_blob": "4295a21847d3c1d8a8cace2662aed2d56279fc5f",
+      "japanese_sha256": "6dcb822be16756f8508817b82e48e9d1d08006317ab7beffd405283d5ff32d37",
+      "impact_decision": "updated",
+      "impact_reason": "採用された概要・導入案内を併設し相互導線を追加する。"
+    }
+  ],
+  "checked_at": "2026-10-07T12:37:35+09:00",
+  "local_pattern_violations": [],
+  "github_metadata_pattern_violations": [],
+  "github_api_surfaces": {
+    "repository": {
+      "pages": 1
+    },
+    "/branches": {
+      "pages": 1
+    },
+    "/tags": {
+      "pages": 1
+    },
+    "/releases": {
+      "pages": 1
+    },
+    "/issues?state=all": {
+      "pages": 1
+    },
+    "/issues/comments": {
+      "pages": 1
+    },
+    "/pulls?state=all": {
+      "pages": 1
+    },
+    "/pulls/comments": {
+      "pages": 1
+    },
+    "/actions/runs": {
+      "pages": 1
+    },
+    "/actions/artifacts": {
+      "pages": 1
+    }
+  },
+  "unknowns": [],
+  "manual_review": "pass: 採用文書と固定原文を照合。構成・コマンド・制約・Release状態・クレジットを維持し、英日導線と変更集合を確認。IoT順序表現だけ根拠付き修正。",
+  "ci": "focused_documentation_checks_pass; new_public_CI_and_anonymous_clone_pending",
+  "publication": "not_performed",
+  "candidate_local_path": "C:\\Users\\kazuki\\ClaudeWorks\\ours-labs-management\\scratch\\public-ja-candidates\\pi4gpio",
+  "metadata_limitations": "Actions artifactを取得可能な全件で展開せず階層内file名・UTF-8文字列・生成metadataの禁止patternを確認。Actions実行log全文の再読取り・実機再実証は未実施。",
+  "actions_artifact_review": {
+    "checked": [],
+    "unknowns": []
+  },
+  "pattern_scan": "pass"
+}

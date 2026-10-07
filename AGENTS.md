@@ -38,3 +38,8 @@
 - `.project/impact-map.json` 自身も管理対象とし、map ID、path、外部関係を変更した場合は復旧台帳のworkspace indexも更新する。
 - OURS Labs公開正本には内部用impact mapを置かない。OURSへの一方向の公開関係はこのPrivate mapが所有する。
 - 完了前に復旧台帳の `scripts/validate_impact_maps.py` と `scripts/trace_impact.py` を使用し、対象repositoryと復旧台帳のpush・remote一致まで確認する。
+
+
+## 公開時の日本語案内
+
+`kazuki1729/ours-labs-management`の`docs/JAPANESE_PUBLICATION_POLICY.md`と`templates/JAPANESE_PUBLICATION_CHECKLIST.md`を公開・変更ごとに適用する。英語の概要・導入変更時は日本語への影響を確認し、固定原文・訳文hash・管理側コピーを追跡する。公開承認は別gate。

@@ -11,29 +11,123 @@
     "path": "impact/workspace-index.json"
   },
   "scope": {
-    "include": ["**/*"],
-    "exclude": [".git/**", "target/**", ".venv/**", "**/__pycache__/**", "*.log"]
+    "include": [
+      "**/*"
+    ],
+    "exclude": [
+      ".git/**",
+      "target/**",
+      ".venv/**",
+      "**/__pycache__/**",
+      "*.log"
+    ]
   },
   "rules": [
     {
-      "rule_id": "rust-implementation-contract",
+      "rule_id": "japanese-guidance-consistency",
       "source": {
         "repository_id": "kazuki1729/pi4gpio-private",
-        "paths": ["crates/**/*.rs", "Cargo.toml", "crates/**/Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "docs/DECISIONS.md"]
+        "paths": [
+          "README.md",
+          "**/README.md",
+          "README.ja.md",
+          "**/README.ja.md",
+          "docs-private/translations/**",
+          "docs-private/publication/**"
+        ]
       },
-      "relation": "validated_by",
-      "triggers": ["behavior_changed", "dependency_changed", "hardware_interface_changed", "error_contract_changed"],
+      "relation": "must_remain_consistent_with",
+      "triggers": [
+        "documentation_changed",
+        "source_changed",
+        "relationship_changed"
+      ],
       "targets": [
         {
           "kind": "repository_paths",
           "repository_id": "kazuki1729/pi4gpio-private",
-          "paths": ["protocol/**", "docs/DECISIONS.md", "README.md", "CHANGELOG.md", "clients/python/tests/**", "protocol/tests/**", "scripts/tests/**"],
+          "paths": [
+            "docs-private/translations/**",
+            "docs-private/publication/**"
+          ],
+          "reason": "日本語案内と固定原文・管理側コピーの対応を確認する。",
+          "propagate": false
+        },
+        {
+          "kind": "repository_paths",
+          "repository_id": "kazuki1729/ours-labs-management",
+          "paths": [
+            "registry/japanese-translations.json",
+            "evidence/japanese-translations-*/candidates/pi4gpio/**",
+            "publications/**"
+          ],
+          "reason": "日本語案内と固定原文・管理側コピーの対応を確認する。",
+          "propagate": false
+        },
+        {
+          "kind": "repository_paths",
+          "repository_id": "kazuki1729/claudeworks-recovery-ledger",
+          "paths": [
+            "inventory.json",
+            "impact/workspace-index.json"
+          ],
+          "reason": "日本語案内と固定原文・管理側コピーの対応を確認する。",
+          "propagate": false
+        },
+        {
+          "kind": "repository",
+          "repository_id": "ours-labs/pi4gpio",
+          "reason": "公開配置の英日案内と導線をread-onlyで確認。公開操作は別承認。"
+        }
+      ],
+      "required_action": "英語原文、日本語案内、source/hash記録、管理側コピーと公開導線を確認し、意味的影響がある対象だけ更新する。公開先はread-onlyで確認し、公開操作は別承認。",
+      "verification": "固定原文と日本語の内容・コマンド・制約・公開pathが一致し、Private記録と管理コピーを照合できる。"
+    },
+    {
+      "rule_id": "rust-implementation-contract",
+      "source": {
+        "repository_id": "kazuki1729/pi4gpio-private",
+        "paths": [
+          "crates/**/*.rs",
+          "Cargo.toml",
+          "crates/**/Cargo.toml",
+          "Cargo.lock",
+          "rust-toolchain.toml",
+          "docs/DECISIONS.md"
+        ]
+      },
+      "relation": "validated_by",
+      "triggers": [
+        "behavior_changed",
+        "dependency_changed",
+        "hardware_interface_changed",
+        "error_contract_changed"
+      ],
+      "targets": [
+        {
+          "kind": "repository_paths",
+          "repository_id": "kazuki1729/pi4gpio-private",
+          "paths": [
+            "protocol/**",
+            "docs/DECISIONS.md",
+            "README.md",
+            "CHANGELOG.md",
+            "clients/python/tests/**",
+            "protocol/tests/**",
+            "scripts/tests/**"
+          ],
           "reason": "実装変更とprotocol説明、利用方法、回帰検証を一致させる。"
         },
         {
           "kind": "repository_paths",
           "repository_id": "kazuki1729/pi4gpio-operations",
-          "paths": ["operations/*.service", "operations/*.timer", "operations/*.py", "docs/OPERATIONS_MONITORING.md", "docs/PI4GPIO_LONGTERM_MONITORING.md"],
+          "paths": [
+            "operations/*.service",
+            "operations/*.timer",
+            "operations/*.py",
+            "docs/OPERATIONS_MONITORING.md",
+            "docs/PI4GPIO_LONGTERM_MONITORING.md"
+          ],
           "reason": "service interface、状態、監視可能性が変わる場合に運用正本を確認する。"
         }
       ],
@@ -44,21 +138,42 @@
       "rule_id": "protocol-and-python-client",
       "source": {
         "repository_id": "kazuki1729/pi4gpio-private",
-        "paths": ["protocol/**", "clients/python/**"]
+        "paths": [
+          "protocol/**",
+          "clients/python/**"
+        ]
       },
       "relation": "must_remain_consistent_with",
-      "triggers": ["protocol_changed", "capability_changed", "timeout_changed", "error_changed", "client_api_changed"],
+      "triggers": [
+        "protocol_changed",
+        "capability_changed",
+        "timeout_changed",
+        "error_changed",
+        "client_api_changed"
+      ],
       "targets": [
         {
           "kind": "repository_paths",
           "repository_id": "kazuki1729/pi4gpio-private",
-          "paths": ["crates/pi4gpio-daemon/src/protocol.rs", "crates/pi4gpio-daemon/src/client.rs", "README.md", "CHANGELOG.md", "PIGPIO_SUPERSET_ROADMAP.md", "protocol/tests/**"],
+          "paths": [
+            "crates/pi4gpio-daemon/src/protocol.rs",
+            "crates/pi4gpio-daemon/src/client.rs",
+            "README.md",
+            "CHANGELOG.md",
+            "PIGPIO_SUPERSET_ROADMAP.md",
+            "protocol/tests/**"
+          ],
           "reason": "daemon、client、support matrix、roadmap、文書を同じprotocol contractに保つ。"
         },
         {
           "kind": "repository_paths",
           "repository_id": "kazuki1729/pi4gpio-operations",
-          "paths": ["operations/*.py", "docs/OPERATIONS_MONITORING.md", "docs/PI4GPIO_LONGTERM_MONITORING.md", "docs/CURRENT_STATUS.md"],
+          "paths": [
+            "operations/*.py",
+            "docs/OPERATIONS_MONITORING.md",
+            "docs/PI4GPIO_LONGTERM_MONITORING.md",
+            "docs/CURRENT_STATUS.md"
+          ],
           "reason": "運用monitorがprotocol field、status、errorを解釈している可能性を確認する。"
         }
       ],
@@ -69,15 +184,37 @@
       "rule_id": "deployment-and-migration-contract",
       "source": {
         "repository_id": "kazuki1729/pi4gpio-private",
-        "paths": ["systemd/**", "scripts/migrate_week09_pi4gpio.sh", "scripts/rollback_week09_pi4gpio.sh", "scripts/prepare_test_env.sh", "MIGRATION_PLAN.md", "NETWORK_POLICY.md", "EXCLUSIVE_ACCESS.md"]
+        "paths": [
+          "systemd/**",
+          "scripts/migrate_week09_pi4gpio.sh",
+          "scripts/rollback_week09_pi4gpio.sh",
+          "scripts/prepare_test_env.sh",
+          "MIGRATION_PLAN.md",
+          "NETWORK_POLICY.md",
+          "EXCLUSIVE_ACCESS.md"
+        ]
       },
       "relation": "operationally_implemented_by",
-      "triggers": ["service_changed", "deployment_changed", "rollback_changed", "device_access_changed", "network_policy_changed"],
+      "triggers": [
+        "service_changed",
+        "deployment_changed",
+        "rollback_changed",
+        "device_access_changed",
+        "network_policy_changed"
+      ],
       "targets": [
         {
           "kind": "repository_paths",
           "repository_id": "kazuki1729/pi4gpio-operations",
-          "paths": ["operations/*.service", "operations/*.timer", "operations/install_*.sh", "operations/install_*.ps1", "docs/OPERATIONS_MONITORING.md", "docs/DECISIONS.md", "docs/APPROVALS.md"],
+          "paths": [
+            "operations/*.service",
+            "operations/*.timer",
+            "operations/install_*.sh",
+            "operations/install_*.ps1",
+            "docs/OPERATIONS_MONITORING.md",
+            "docs/DECISIONS.md",
+            "docs/APPROVALS.md"
+          ],
           "reason": "開発側の配備・rollback contractをPrivate運用正本と一致させる。"
         }
       ],
@@ -88,21 +225,40 @@
       "rule_id": "verification-and-operational-evidence",
       "source": {
         "repository_id": "kazuki1729/pi4gpio-private",
-        "paths": ["baselines/**", "VERIFICATION_LOG.md", "TEST_PREPARATION_CHECKPOINT.md", "FAULT_INJECTION.md", "WEEK09_CUTOVER_20260723.md"]
+        "paths": [
+          "baselines/**",
+          "VERIFICATION_LOG.md",
+          "TEST_PREPARATION_CHECKPOINT.md",
+          "FAULT_INJECTION.md",
+          "WEEK09_CUTOVER_20260723.md"
+        ]
       },
       "relation": "must_remain_consistent_with",
-      "triggers": ["baseline_changed", "acceptance_result_changed", "fault_model_changed", "cutover_evidence_changed"],
+      "triggers": [
+        "baseline_changed",
+        "acceptance_result_changed",
+        "fault_model_changed",
+        "cutover_evidence_changed"
+      ],
       "targets": [
         {
           "kind": "repository_paths",
           "repository_id": "kazuki1729/pi4gpio-operations",
-          "paths": ["docs/PI4GPIO_7_DAY_ACCEPTANCE_20260805.md", "docs/PI4GPIO_LONGTERM_MONITORING.md", "docs/CURRENT_STATUS.md", "docs/INCIDENT_*.md"],
+          "paths": [
+            "docs/PI4GPIO_7_DAY_ACCEPTANCE_20260805.md",
+            "docs/PI4GPIO_LONGTERM_MONITORING.md",
+            "docs/CURRENT_STATUS.md",
+            "docs/INCIDENT_*.md"
+          ],
           "reason": "開発証拠と運用正本の結果・incident記録が矛盾しないか確認する。"
         },
         {
           "kind": "repository_paths",
           "repository_id": "kazuki1729/claudeworks-recovery-ledger",
-          "paths": ["docs/CURRENT_STATUS.md", "inventory.json"],
+          "paths": [
+            "docs/CURRENT_STATUS.md",
+            "inventory.json"
+          ],
           "reason": "workspace-wideなverified stateが変わる場合に復旧台帳を更新する。"
         }
       ],
@@ -113,10 +269,26 @@
       "rule_id": "private-to-public-promotion",
       "source": {
         "repository_id": "kazuki1729/pi4gpio-private",
-        "paths": [".public-export-allowlist", ".github/workflows/ci.yml", "PRIVATE_DEVELOPMENT.md", "docs-private/**", "CHANGELOG.md", "README.md", "docs/CAPABILITIES.md", "crates/**", "clients/python/**", "protocol/**"]
+        "paths": [
+          ".public-export-allowlist",
+          ".github/workflows/ci.yml",
+          "PRIVATE_DEVELOPMENT.md",
+          "docs-private/**",
+          "CHANGELOG.md",
+          "README.md",
+          "docs/CAPABILITIES.md",
+          "crates/**",
+          "clients/python/**",
+          "protocol/**"
+        ]
       },
       "relation": "published_as",
-      "triggers": ["public_release_approved", "allowlist_changed", "publication_boundary_changed", "release_candidate_changed"],
+      "triggers": [
+        "public_release_approved",
+        "allowlist_changed",
+        "publication_boundary_changed",
+        "release_candidate_changed"
+      ],
       "targets": [
         {
           "kind": "repository",
@@ -126,7 +298,11 @@
         {
           "kind": "repository_paths",
           "repository_id": "kazuki1729/claudeworks-recovery-ledger",
-          "paths": ["inventory.json", "github-linkage-registry.json", "docs/CURRENT_STATUS.md"],
+          "paths": [
+            "inventory.json",
+            "github-linkage-registry.json",
+            "docs/CURRENT_STATUS.md"
+          ],
           "reason": "公開正本化、verified commit、公開境界の状態を復旧台帳へ反映する。"
         }
       ],
@@ -137,27 +313,51 @@
       "rule_id": "bcm2711-kernel-dma-helper",
       "source": {
         "repository_id": "kazuki1729/pi4gpio-private",
-        "paths": ["kernel/pi4gpio-dma/**", ".github/workflows/private-kernel-helper.yml", "crates/pi4gpio-hw/src/dma_kernel.rs", "docs-private/ADR-000*.md"]
+        "paths": [
+          "kernel/pi4gpio-dma/**",
+          ".github/workflows/private-kernel-helper.yml",
+          "crates/pi4gpio-hw/src/dma_kernel.rs",
+          "docs-private/ADR-000*.md"
+        ]
       },
       "relation": "validated_by",
-      "triggers": ["uapi_changed", "kernel_skeleton_changed", "resource_model_changed", "kernel_ci_changed", "deployment_boundary_changed"],
+      "triggers": [
+        "uapi_changed",
+        "kernel_skeleton_changed",
+        "resource_model_changed",
+        "kernel_ci_changed",
+        "deployment_boundary_changed"
+      ],
       "targets": [
         {
           "kind": "repository_paths",
           "repository_id": "kazuki1729/pi4gpio-private",
-          "paths": ["README.md", "CHANGELOG.md", "docs/CAPABILITIES.md", "docs/DECISIONS.md", "docs-private/M0_IMPLEMENTATION_STATUS.md", ".public-export-allowlist"],
+          "paths": [
+            "README.md",
+            "CHANGELOG.md",
+            "docs/CAPABILITIES.md",
+            "docs/DECISIONS.md",
+            "docs-private/M0_IMPLEMENTATION_STATUS.md",
+            ".public-export-allowlist"
+          ],
           "reason": "C/Rust ABI、compile-only境界、公開対象外のkernel subtree、利用可能性説明を一致させる。"
         },
         {
           "kind": "repository_paths",
           "repository_id": "kazuki1729/pi4gpio-operations",
-          "paths": ["docs/DECISIONS.md", "docs/APPROVALS.md", "docs/OPERATIONS_MONITORING.md"],
+          "paths": [
+            "docs/DECISIONS.md",
+            "docs/APPROVALS.md",
+            "docs/OPERATIONS_MONITORING.md"
+          ],
           "reason": "module load、Device Tree overlay、PCM排他、実機配備へ進む場合だけPrivate運用正本へ反映する。"
         },
         {
           "kind": "repository_paths",
           "repository_id": "kazuki1729/claudeworks-recovery-ledger",
-          "paths": ["docs/CURRENT_STATUS.md"],
+          "paths": [
+            "docs/CURRENT_STATUS.md"
+          ],
           "reason": "検証済みPrivate commit、非稼働境界、次の実機依存停止点を記録する。"
         }
       ],
@@ -168,15 +368,23 @@
       "rule_id": "private-operations-ci",
       "source": {
         "repository_id": "kazuki1729/pi4gpio-private",
-        "paths": [".github/workflows/private-operations.yml"]
+        "paths": [
+          ".github/workflows/private-operations.yml"
+        ]
       },
       "relation": "validated_by",
-      "triggers": ["private_ci_changed", "operations_test_changed"],
+      "triggers": [
+        "private_ci_changed",
+        "operations_test_changed"
+      ],
       "targets": [
         {
           "kind": "repository_paths",
           "repository_id": "kazuki1729/pi4gpio-private",
-          "paths": ["scripts/**", "scripts/tests/**"],
+          "paths": [
+            "scripts/**",
+            "scripts/tests/**"
+          ],
           "reason": "Private専用の運用・systemd安全試験を公開workflowから分離して継続する。"
         }
       ],
@@ -187,10 +395,20 @@
       "rule_id": "impact-map-self-registration",
       "source": {
         "repository_id": "kazuki1729/pi4gpio-private",
-        "paths": [".project/impact-map.json", "AGENTS.md", "impact/semantic-reviews/**"]
+        "paths": [
+          ".project/impact-map.json",
+          "AGENTS.md",
+          "impact/semantic-reviews/**"
+        ]
       },
       "relation": "indexed_by",
-      "triggers": ["map_changed", "map_id_changed", "map_path_changed", "instruction_changed", "relationship_changed"],
+      "triggers": [
+        "map_changed",
+        "map_id_changed",
+        "map_path_changed",
+        "instruction_changed",
+        "relationship_changed"
+      ],
       "targets": [
         {
           "kind": "map",
@@ -200,7 +418,10 @@
         {
           "kind": "repository_paths",
           "repository_id": "kazuki1729/claudeworks-recovery-ledger",
-          "paths": ["impact/workspace-index.json", "docs/CHANGE_IMPACT_MAPPING.md"],
+          "paths": [
+            "impact/workspace-index.json",
+            "docs/CHANGE_IMPACT_MAPPING.md"
+          ],
           "reason": "map位置、役割、手順を全体索引と一致させる。"
         }
       ],
@@ -211,15 +432,23 @@
       "rule_id": "unclassified-development-change",
       "source": {
         "repository_id": "kazuki1729/pi4gpio-private",
-        "paths": ["**/*"]
+        "paths": [
+          "**/*"
+        ]
       },
       "relation": "must_remain_consistent_with",
-      "triggers": ["new_file", "unmapped_change", "new_relationship_discovered"],
+      "triggers": [
+        "new_file",
+        "unmapped_change",
+        "new_relationship_discovered"
+      ],
       "targets": [
         {
           "kind": "repository_paths",
           "repository_id": "kazuki1729/pi4gpio-private",
-          "paths": [".project/impact-map.json"],
+          "paths": [
+            ".project/impact-map.json"
+          ],
           "reason": "未分類の開発fileまたはrelationshipを既存rule、exclude、新ruleへ分類する。"
         },
         {
@@ -235,12 +464,22 @@
   ],
   "self_management": {
     "map_path": ".project/impact-map.json",
-    "triggers": ["map_id_changed", "map_path_changed", "rule_added", "rule_removed", "external_relationship_changed", "schema_version_changed"],
+    "triggers": [
+      "map_id_changed",
+      "map_path_changed",
+      "rule_added",
+      "rule_removed",
+      "external_relationship_changed",
+      "schema_version_changed"
+    ],
     "required_targets": [
       {
         "kind": "repository_paths",
         "repository_id": "kazuki1729/claudeworks-recovery-ledger",
-        "paths": ["impact/workspace-index.json", "docs/CHANGE_IMPACT_MAPPING.md"],
+        "paths": [
+          "impact/workspace-index.json",
+          "docs/CHANGE_IMPACT_MAPPING.md"
+        ],
         "reason": "Private開発map自身と全体索引を一致させる。"
       }
     ]
