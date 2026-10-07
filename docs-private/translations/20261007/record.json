@@ -1,0 +1,24 @@
+{
+  "recorded_on": "2026-10-07 JST",
+  "public_repository": "ours-labs/pi4gpio",
+  "translation_target": "README.ja.md",
+  "source_commit": "20a89ec473044d27dfe63119d48216ae69be2b41",
+  "source_path": "README.md",
+  "source_blob": "4295a21847d3c1d8a8cace2662aed2d56279fc5f",
+  "source_sha256": "e4900b323725b2b0347731038eabbff751f4809eb7939c56ad1535cbff661029",
+  "translation_sha256": "6dcb822be16756f8508817b82e48e9d1d08006317ab7beffd405283d5ff32d37",
+  "scope": "組織紹介・公開READMEの製品概要、導入・使用方法と付随する安全性・状態・ライセンス等の説明を日本語訳。コードblock・API・設定値は不変。",
+  "author_statement": "利用者は全対象を自身が制作したと申告。第三者画像・依存ライブラリの原文クレジットは保持。",
+  "language_exception": "利用者が日本語の公開案内併設を明示採用。英語正本の置換や内部日本語記録の公開は許可しない。",
+  "impact_classification": "Private翻訳準備資料。既存docs-private selector又は**/* selectorで追跡。製品・公開workflow・APIの契約は変更しない。",
+  "checks_at_snapshot": {
+    "code_blocks": "equal",
+    "manual_translation_review": "completed_against_fixed_english_source",
+    "link_check": "relative_links_present_in_fixed_public_tree",
+    "ci": "pending_or_not_configured",
+    "public_publication": "not_performed"
+  },
+  "not_run": "コード変更なしのため実機・product動作の再実証は今回の翻訳確認に含めない。公開前の必須検証は別段階。",
+  "impact_review": "変更はPrivate翻訳3fileのみ。原文・製品コード・workflow・承認契約は不変。map追跡先は翻訳の公開／Private境界と復旧情報として確認し、公開先・運用・PCIG実装の編集は不要。",
+  "check_time": "2026-10-07T11:36:57+09:00"
+}
