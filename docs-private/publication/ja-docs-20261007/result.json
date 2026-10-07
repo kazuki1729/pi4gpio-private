@@ -1,0 +1,50 @@
+{
+  "public_result": {
+    "project_id": "pi4gpio",
+    "repository": "ours-labs/pi4gpio",
+    "commit": "b69dd119b434904e7e3e4c34e24f9755fff08978",
+    "checked_at": "2026-10-07T13:27:28+09:00",
+    "ci": "pass",
+    "ci_runs": [
+      {
+        "conclusion": "success",
+        "databaseId": 37571068888,
+        "name": "CodeQL",
+        "status": "completed",
+        "url": "https://github.com/ours-labs/pi4gpio/actions/runs/37571068888"
+      },
+      {
+        "conclusion": "success",
+        "databaseId": 37571063038,
+        "name": "CI",
+        "status": "completed",
+        "url": "https://github.com/ours-labs/pi4gpio/actions/runs/37571063038"
+      },
+      {
+        "conclusion": "success",
+        "databaseId": 37571062511,
+        "name": "Push on main",
+        "status": "completed",
+        "url": "https://github.com/ours-labs/pi4gpio/actions/runs/37571062511"
+      }
+    ],
+    "anonymous_clone": "pass",
+    "metadata_review": "pass",
+    "artifacts": 3
+  },
+  "approved_private_source_commit": "538d94c9fff04ab2f4fc16162432a55e901e1611",
+  "approval_source": {
+    "repository": "kazuki1729/ours-labs-management",
+    "commit": "0254e5f2323a2043a34beac74c48fb89761982ae",
+    "path": "evidence/japanese-publication-20261007/approval.json",
+    "sha256": "6e21d334451e3364fb060496c6343c483fa8e5e9fac6a4d0a070da204ba183a6"
+  },
+  "post_audit_evidence": {
+    "repository": "kazuki1729/ours-labs-management",
+    "path": "evidence/japanese-publication-20261007/post-pi4gpio.json",
+    "sha256": "867cc536d9f02d79ae09b576cd2bb879081607b487a6bbe21eea1c284b3bb948",
+    "management_persistence": "このreceipt作成時点では最終結果commit保存前。後続の管理正本・復旧台帳の保存確認を参照する。"
+  },
+  "scope": "承認済みの9文書・導線・IoT順序表現のみ。アイコン、OS、製品code、Release、権限は変更していない。",
+  "private_receipt_ci": "このcommit作成時点では未起動。後続CI観測を管理正本・復旧台帳へ分離する。"
+}
