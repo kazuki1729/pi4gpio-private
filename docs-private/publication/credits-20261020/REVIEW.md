@@ -1,0 +1,7 @@
+# 著作権・任意クレジットのPrivate候補
+
+固定公開base `b69dd119b434904e7e3e4c34e24f9755fff08978` に対する差分だけをfiles/とchanges.patchへ保存した。Private主文書や製品codeを置き換えず、未公開の開発差分を混ぜない。
+
+MIT維持、利用者identity kazuki1729/OursLabの表示、クレジットは任意という範囲を英日で照合した。元の著作権・第三者creditは保持し、LICENSE本文へ追加条件を入れない。
+
+公開snapshot SHA-256: `57e71d6dea35972d864e62733135ba1de6b95b0626e780e688aaa6590e1b70d6`。snapshotの計算法・原文/候補hashと配置はrecord.json。公開は未実施で、全公開面監査・必要な公開前製品test・個別の明示承認は次段階。Private CIの結果は後続の管理台帳と復旧台帳で対象SHA別に記録する。

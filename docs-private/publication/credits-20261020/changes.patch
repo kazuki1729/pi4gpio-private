@@ -1,0 +1,50 @@
+--- a/README.md
++++ b/README.md
+@@ -63,3 +63,17 @@
+ ## License
+ 
+ [MIT](LICENSE)
++
++## Copyright and optional credit
++
++Copyright (c) 2026 kazuki1729
++
++Maintained by [kazuki1729](https://github.com/kazuki1729) / [OursLab](https://github.com/ours-labs).
++
++If you reuse this project, a credit in your product’s About/Credits screen or documentation would be appreciated. This credit is optional and adds no conditions to the MIT License.
++
++```text
++Pi4gpio — kazuki1729 / OursLab — https://github.com/ours-labs/pi4gpio
++```
++
++Include the copyright notice and permission notice in copies or substantial portions of the software as required by the [MIT License](LICENSE). Third-party assets and dependencies retain their own licenses and attribution requirements.
+--- a/README.ja.md
++++ b/README.ja.md
+@@ -63,3 +63,17 @@
+ ## ライセンス
+ 
+ [MIT](LICENSE)
++
++## 著作権と任意のクレジット
++
++Copyright (c) 2026 kazuki1729
++
++保守: [kazuki1729](https://github.com/kazuki1729) / [OursLab](https://github.com/ours-labs)。
++
++再利用する製品のクレジット画面やドキュメント等に、次の表記を掲載していただけると幸いです。掲載は任意であり、MITライセンスに追加条件を設けるものではありません。
++
++```text
++Pi4gpio — kazuki1729 / OursLab — https://github.com/ours-labs/pi4gpio
++```
++
++[MITライセンス](LICENSE)に従い、コピーまたはソフトウェアの主要部分には著作権表示と許諾文を含めてください。第三者の素材・依存関係には、それぞれのライセンスとクレジットが適用されます。
+--- a/LICENSE
++++ b/LICENSE
+@@ -1,6 +1,6 @@
+ MIT License
+ 
+-Copyright (c) 2026 Kazuki1729
++Copyright (c) 2026 kazuki1729
+ 
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal

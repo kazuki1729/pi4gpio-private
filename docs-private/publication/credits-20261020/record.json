@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "stage": "prepared_private_not_published",
+  "checked_at": "2026-10-20T19:00:35+09:00",
+  "project_id": "pi4gpio",
+  "private_repository": "kazuki1729/pi4gpio-private",
+  "private_base": "ad7d19dcb8dd531036d039c0a11b23ef6eb635fd",
+  "public_repository": "ours-labs/pi4gpio",
+  "public_base": "b69dd119b434904e7e3e4c34e24f9755fff08978",
+  "snapshot_sha256": "57e71d6dea35972d864e62733135ba1de6b95b0626e780e688aaa6590e1b70d6",
+  "snapshot_algorithm": "SHA-256 of sorted public path/sha256 manifest serialized JSON with sort_keys=True,separators=(comma,colon),UTF-8; record and patch excluded to avoid cycles",
+  "allowlist": [
+    "README.md",
+    "README.ja.md",
+    "LICENSE"
+  ],
+  "files": [
+    {
+      "public_path": "README.md",
+      "private_path": "docs-private/publication/credits-20261020/files/README.md",
+      "before_sha256": "5960ca50f190b0f4398324b9927a3c65868102047850b73390ba0fcbeabd00ff",
+      "after_sha256": "36b19e4b34dc55ff2439fae0a51bc0bd9febd351c32343e9e290ec8f958bd432",
+      "changed": true
+    },
+    {
+      "public_path": "README.ja.md",
+      "private_path": "docs-private/publication/credits-20261020/files/README.ja.md",
+      "before_sha256": "6dcb822be16756f8508817b82e48e9d1d08006317ab7beffd405283d5ff32d37",
+      "after_sha256": "723e44ddd3519b3b5e1f6714d28f2abc4d98e607a6518d95f6698df5db4c389a",
+      "changed": true
+    },
+    {
+      "public_path": "LICENSE",
+      "private_path": "docs-private/publication/credits-20261020/files/LICENSE",
+      "before_sha256": "6e729522a5d154efa942dd56c89a4f3712d7ff9a9a2a20c54b1eab50ab6e41f2",
+      "after_sha256": "dbd2c96ddb822076134f9a052454baf3eaac0fad32b34a081992a139232b99b6",
+      "changed": true
+    }
+  ],
+  "license_decision": "既存MITの許諾・条件・免責をbyte単位で維持。pi4gpioの著作権者表記の大文字小文字だけ統一。",
+  "third_party_credits": "既存READMEを完全prefixとして保持し、第三者クレジット・依存ライセンスを削除しない。",
+  "japanese_review": {
+    "decision": "updated",
+    "paths": [
+      "README.md",
+      "README.ja.md"
+    ],
+    "review": "同じ任意性・MIT条件不変・第三者条件を英日で照合。機能・導入・制約・command・既存導線は不変。"
+  },
+  "verification": {
+    "content_prefix": "pass",
+    "license_body": "pass",
+    "changed_paths": "pass",
+    "public_full_audit": "not_performed",
+    "public_ci": "not_performed",
+    "publication": "not_performed"
+  },
+  "private_ci": "not_yet_observed",
+  "authorization": "Private準備と保存のみ。公開承認なし。"
+}
