@@ -1,5 +1,10 @@
 # Pi4gpio
 
+このリポジトリは **Pi4gpioのPrivate開発正本**です。共同開発に参加する方は、まず
+[共同開発ガイド](docs-private/COLLABORATION.md)を読んでください。
+開発の基点は`main`です。下記の英語本文は製品の技術説明として維持しています。
+公開済み0.1.2、開発中の機能、実機で検証済みの範囲は異なります。
+
 Pi4gpio is a local hardware-access daemon for Raspberry Pi 4. It provides a shared API for GPIO, I2C, SPI, and UART while enforcing per-client resource ownership.
 
 ## Released capabilities
