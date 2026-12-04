@@ -2,7 +2,7 @@
   "captured_at": "2026-07-23T12:00:35+09:00",
   "source_commit": "ab94cd4",
   "deployment": {
-    "staging_path": "/home/pi/pi4gpio-fd-fix-ab94cd4",
+    "staging_path": "/home/user0001/pi4gpio-fd-fix-ab94cd4",
     "previous_daemon_sha256": "ab058837721521273c0815a41c55e09b108dfdabb63d98deb1781d54e3bc1a38",
     "fixed_daemon_sha256": "ce12a50576cefaf96bd7b217afc3d6c6b2022d845f875c6dd4a59e61d8c411d7",
     "backup_path": "/usr/local/bin/pi4gpiod.before_fd_fix_ab94cd4",

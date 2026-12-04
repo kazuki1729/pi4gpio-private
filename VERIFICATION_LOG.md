@@ -1,3 +1,5 @@
+> 公開用仮名化済み資料：ホスト名・環境パス・サーバー名は架空値です。測定値は変更していません。詳細は [公開資料の架空値](PUBLIC_EXAMPLE_VALUES.md) を参照してください。
+
 # Hardware verification log
 
 > Historical evidence: this chronological log preserves the original Japanese test records. It is not the current policy document. Use `README.md`, `docs/DECISIONS.md`, and `MIGRATION_PLAN.md` for the current state and operating rules. The latest acceptance result in this file is the Week09 Ver3 24-hour 17-minute production run completed on 2026-07-30.
@@ -46,7 +48,7 @@ The entries below record Raspberry Pi 4 hardware validation. Preserve their date
 ### 実施内容・確認結果
 1. ローカル（Windows、`rustup`導入済み）で`cargo check`/`clippy`/`fmt`を`aarch64-unknown-linux-gnu`ターゲットに対して実行し、警告ゼロを確認してから転送
 2. 実機へ転送・`cargo build --release`成功
-3. `PI4GPIO_SOCKET_PATH=/home/pi/pi4gpio-dev.sock`で`sudo`無し起動に成功（課題1解消を確認）
+3. `PI4GPIO_SOCKET_PATH=/home/user0001/pi4gpio-dev.sock`で`sudo`無し起動に成功（課題1解消を確認）
 4. `socat`で3接続を使ったシナリオを実施:
    - 接続1がGPIOピン17をreadで確保・保持
    - 接続2（別`pid`）が同じピンにアクセス→`{"ok":false,"error":"locked_by:Local { uid: 1000, pid: ... }"}`で正しく拒否
@@ -327,7 +329,7 @@ Tier 2のGPIOエッジ検出/通知が実機で正しく動作することを確
 - GPIO（`tactile_button`、本番ピン6）・UART（`mh_z19c_co2`）・DHT22（`robust_dht22`、本番ピン26）は、本番プロセスが同じピン/デバイスを`lgpio`/`pyserial`経由で既に掴んでいるため、本スクリプトが`direct`モードで独自に読むと競合しうる。これらは`pi4gpio`モードのみ読み、`direct`側の参考値は本番プロセスが`journalctl`に残す「送信準備: {json}」ログから抽出して緩やかに突き合わせる方式にした（厳密な同時比較ではない）
 
 ### 実機での構造テスト
-1. 本番venv（`/home/pi/sensor-tiered-store/.venv`、`lgpio`/`spidev`/`smbus2`/`pyserial`/`RPi.bme280`インストール済み）に`rpi-sensor-lib`0.1.0（二重モード化前）が入っており、本番のsite-packagesは使えないことを確認。二重モード対応版の`rpi_sensors`パッケージを`~/rpi-sensor-lib-canary`へ別途配置し、本番環境に一切触れず検証できるようにした
+1. 本番venv（`/home/user0001/sensor-tiered-store/.venv`、`lgpio`/`spidev`/`smbus2`/`pyserial`/`RPi.bme280`インストール済み）に`rpi-sensor-lib`0.1.0（二重モード化前）が入っており、本番のsite-packagesは使えないことを確認。二重モード対応版の`rpi_sensors`パッケージを`~/rpi-sensor-lib-canary`へ別途配置し、本番環境に一切触れず検証できるようにした
 2. `~/pi4gpio/scripts/canary_compare.py`を転送し、本番venvのPythonインタプリタで`--interval 5 --duration 12`の短時間構造テストを実行
 3. センサー未接続のため全項目が floor値（0や`-1.0`等）・`I/O error`・`DHT22ReadError`のいずれかを返したが、**クラッシュせず**全13項目×2回分がCSVへ正しい形式で記録されることを確認
 4. `bme280_pressure.py`の`read()`は初期化失敗時も例外を送出せず`(None, None, None)`を返す（内部でエラーを握りつぶして`ok=True`のまま返す既存の設計）ことが判明。カナリアCSVの`ok`列だけでは判定不十分で、値が`None`かどうかも見る必要があると分かった——今後の実データ分析時の注意点として記録
@@ -425,7 +427,7 @@ DHT22の実機データ検証で、`MIGRATION_PLAN.md`が「最重要かつ最�
 - PythonクライアントはEOF／ソケット例外後に壊れた接続を保持し、次周期の操作でも復旧できないことを確認
 - daemon側は接続終了時に保持バスを解放し、systemdは`Restart=on-failure`で再起動する設計を再確認
 - `sensor-tiered-client.service`は共有クライアントを使うため、同じクライアントオブジェクトが再接続できればセンサークラスの再生成なしで次周期から復旧できることを確認
-- 実機`kazuki1729.local`は名前解決できなかったが、過去記録のTailscale直通経路で到達。week09稼働系への影響を最小化するため、activeサービスの停止・再起動・SIGKILLは行わないと判断
+- 実機`host-0001.example.invalid`は名前解決できなかったが、過去記録のTailscale直通経路で到達。week09稼働系への影響を最小化するため、activeサービスの停止・再起動・SIGKILLは行わないと判断
 
 ### 実施内容
 
@@ -434,7 +436,7 @@ DHT22の実機データ検証で、`MIGRATION_PLAN.md`が「最重要かつ最�
 3. 模擬デーモンを要求受信後・応答前に切断する自動障害注入テストを追加。非再送、遅延復帰、試行上限、次要求成功を検査
 4. 実機用`scripts/fault_injection_systemd.py`を追加。既定dry-run、week09／カナリアactive時の実行拒否、ハードウェア非アクセス、PID・NRestarts・ソケット・プロトコル応答の復旧確認を実装
 5. PythonテストをGitHub ActionsのPython 3.9／3.12へ追加し、daemonロック表の所有権・切断解放テストも追加
-6. Pi上の旧3ファイルを`/home/pi/pi4gpio/backups/20260721_uart_recovery`へ保存し、停止中カナリア、開発用Pythonクライアント、安全弁付き障害注入ツールだけを`/home/pi/pi4gpio`へ配備
+6. Pi上の旧3ファイルを`/home/user0001/pi4gpio/backups/20260721_uart_recovery`へ保存し、停止中カナリア、開発用Pythonクライアント、安全弁付き障害注入ツールだけを`/home/user0001/pi4gpio`へ配備
 
 ### ローカル検証結果
 
@@ -484,7 +486,7 @@ UARTだけでなく、GPIOボタンとDHT22も本番directとpi4gpioカナリア
 
 ### 実機状態
 
-直接のTailscale接続とmDNSは利用できなかったが、`buffalo-srv-cf`経由のSSH jumpでPiへ到達し、既存ファイルを`/home/pi/pi4gpio/backups/20260721_passive_canary`へ保存して配備した。
+直接のTailscale接続とmDNSは利用できなかったが、`server-0002`経由のSSH jumpでPiへ到達し、既存ファイルを`/home/user0001/pi4gpio/backups/20260721_passive_canary`へ保存して配備した。
 
 - `canary-compare.service`だけを再起動し、week09本番とpi4gpiodは停止・再起動していない
 - カナリアPID 39139、week09 PID 1253、pi4gpiod PID 967で複数周期を確認。全サービス`active/running`、`NRestarts=0`
@@ -517,7 +519,7 @@ UARTだけでなく、GPIOボタンとDHT22も本番directとpi4gpioカナリア
 - Python構文、Rust format、aarch64向けcheck/clippy、`git diff --check`: 成功
 - Windowsホスト向けRust clippyはLinux専用APIのため不適用。CIと同じLinuxターゲット向けcheck/clippyは成功
 - journal解析が指定時間に1時間加算して失敗行を数えていた不具合を発見。指定時間を正確に使うよう修正し、回帰テストを追加
-- 修正版を`/home/pi/pi4gpio/scripts/analyze_direct_journal.py`へ配置。ローカル／Pi SHA-256一致を確認
+- 修正版を`/home/user0001/pi4gpio/scripts/analyze_direct_journal.py`へ配置。ローカル／Pi SHA-256一致を確認
 - 配置前後ともweek09 PID 1253、pi4gpiod PID 967、両方`active/running`・`NRestarts=0`
 - 本番サービスの停止・再起動、周期変更、センサーハードウェア試験は行っていない
 
@@ -599,7 +601,7 @@ sensor-serverは2026-07-22 15:41:56 JSTに起動しているが、この24時間
 
 ## 2026-07-23: 残留FD修正版の実機再試験
 
-GitHub Actions 3ジョブが成功し、Ubuntu上でRust 9テスト、host build、aarch64クロスビルドを確認した。コミット`ab94cd4`をGitアーカイブ化してPiの隔離パス`/home/pi/pi4gpio-fd-fix-ab94cd4`へ転送し、SHA-256一致後にPiネイティブでもRust 9テストとreleaseビルドを実行した。
+GitHub Actions 3ジョブが成功し、Ubuntu上でRust 9テスト、host build、aarch64クロスビルドを確認した。コミット`ab94cd4`をGitアーカイブ化してPiの隔離パス`/home/user0001/pi4gpio-fd-fix-ab94cd4`へ転送し、SHA-256一致後にPiネイティブでもRust 9テストとreleaseビルドを実行した。
 
 現行`/usr/local/bin/pi4gpiod`は`/usr/local/bin/pi4gpiod.before_fd_fix_ab94cd4`へ保存した。旧SHA-256は`ab058837...e3bc1a38`、修正版は`ce12a505...8c411d7`。direct PID 65662を動かしたままpi4gpio.serviceだけを更新し、修正版daemon PID 67666・`NRestarts=0`、direct無再起動、対象デバイスはdirectだけが保持することを確認した。
 
@@ -658,8 +660,8 @@ GitHub Actions 3ジョブが成功し、Ubuntu上でRust 9テスト、host build
   `84347979863387af504332bc574632ead7c23da31eb87561e32b72db29ef3095`
 - rpi-sensor-lib 0.2.3 wheel SHA-256:
   `4e90b0d772ce5c3028530e6db22890c3ea926e3ebe20d6265bdfb8f1a4d69ad5`
-- 旧バイナリ・旧site-packagesを`/home/pi/pi4gpio-deploy-backup-20260728`へ保持
-- ブラウザとBuffalo側4サービスを停止せず、Pi取得側だけを停止して更新
+- 旧バイナリ・旧site-packagesを`/home/user0001/pi4gpio-deploy-backup-20260728`へ保持
+- ブラウザとServer-0002側4サービスを停止せず、Pi取得側だけを停止して更新
 
 新しい24時間開始時刻は2026-07-28 15:22:52 JST。初期22 DB行は10列NULL 0、
 DHT異常0、device_seq欠損0。Pi4gpio/client/control agentはactive・NRestarts=0、
@@ -683,7 +685,7 @@ client物理FD 0、ハードウェアFDはpi4gpiodだけが保持した。30分h
 広い品質基準ではDHT有効率99.9305%で99.9%を満たすが、この試験の厳格条件
 「10列NULL 0」と0.2.3ローテーション確認を満たさないため不合格とした。
 失敗ログは
-`/home/pi/sensor-v3-client/state/dht22_edge_failures.failed-soak-20260728T152252.jsonl`
+`/home/user0001/sensor-v3-client/state/dht22_edge_failures.failed-soak-20260728T152252.jsonl`
 へ削除せず保存した。
 
 ### ソケット消失の発見
@@ -712,19 +714,19 @@ daemon再起動でソケットを再生成すると接続は復旧した。
   `6f53cff91611ba5167d451c12503da0f4004b102316fa36d504ab44be4147273`
 
 旧バイナリは
-`/home/pi/pi4gpio-deploy-backup-20260728/pi4gpiod-0.1.1-before-socket-fix`
+`/home/user0001/pi4gpio-deploy-backup-20260728/pi4gpiod-0.1.1-before-socket-fix`
 へ保存した。0.1.2配備後、同じソケットで第2daemonを起動するとexit 1と
 `another pi4gpiod is listening`になり、正規PID・ソケット・接続probeを維持した。
 
 新しい24時間開始時刻は2026-07-29 20:31:10 JST。初期4行は10列NULL 0、
 DHT異常0、device_seq欠損0。3サービスactive・NRestarts 0、client物理FD 0、
-ハードウェアFDはpi4gpiodだけが保持し、Buffalo側4サービスもactiveを維持した。
+ハードウェアFDはpi4gpiodだけが保持し、Server-0002側4サービスもactiveを維持した。
 
 ## 2026-07-29: rpi-sensor-lib 0.2.4でDHT22採取を再調整
 
 20:31:10 JST開始の試験は22:38:27 JSTにDHT22の5回連続取得失敗を1周期検出し、
 厳格条件の10列NULL 0を満たさなくなったため不合格とした。Piのclient/control-agent
-だけを停止し、pi4gpiodとBuffalo側サービスは止めていない。
+だけを停止し、pi4gpiodとServer-0002側サービスは止めていない。
 
 生エッジは76/82/84件、曖昧HIGH、CRC、124～288µsの結合パルスなどで、
 デコーダーが全件fail-closedに拒否していた。DHT22側の10µs安定時間フィルターは、
@@ -737,9 +739,9 @@ DHT異常0、device_seq欠損0。3サービスactive・NRestarts 0、client物�
 - Piビルドwheel SHA-256:
   `9675bd46a08c460f45609ebb65dc1ae43d537feb15f3415ad859eac2b2e32358`
 - 旧0.2.3:
-  `/home/pi/sensor-v3-client/backups/20260729-2245-rpi-sensor-lib-0.2.3`
+  `/home/user0001/sensor-v3-client/backups/20260729-2245-rpi-sensor-lib-0.2.3`
 - 失敗ログ:
-  `/home/pi/sensor-v3-client/state/dht22_edge_failures.failed-soak-20260729T223827.jsonl`
+  `/home/user0001/sensor-v3-client/state/dht22_edge_failures.failed-soak-20260729T223827.jsonl`
 
 新しい24時間開始時刻は2026-07-29 22:49:53 JST。初期11行は10列NULL 0、
 DHT異常0、device_seq欠損0、ACK異常0、pending/retry 0。client PID 98661、
@@ -770,7 +772,7 @@ control-agent PID 98662、daemon PID 96486、全て`NRestarts=0`である。
   確認コマンド間に進んだ2周期を含む
 - queue: pending 0、retry 0、rejected 12（開始前履歴から増加なし）
 - pi4gpio/client/control-agent: active、`NRestarts=0`
-- Buffalo app/monitor/PostgreSQL/server: active、`NRestarts=0`
+- Server-0002 app/monitor/PostgreSQL/server: active、`NRestarts=0`
 - Ver2: disabled/inactive
 - Unixソケット: 存在し接続probe成功
 - client物理FD 0。対象ハードウェアFDはpi4gpiod PID 96486だけが所有

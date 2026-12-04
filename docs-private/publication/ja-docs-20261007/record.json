@@ -59,7 +59,7 @@
   "manual_review": "pass: 採用文書と固定原文を照合。構成・コマンド・制約・Release状態・クレジットを維持し、英日導線と変更集合を確認。IoT順序表現だけ根拠付き修正。",
   "ci": "focused_documentation_checks_pass; new_public_CI_and_anonymous_clone_pending",
   "publication": "not_performed",
-  "candidate_local_path": "C:\\Users\\kazuki\\ClaudeWorks\\ours-labs-management\\scratch\\public-ja-candidates\\pi4gpio",
+  "candidate_local_path": "C:\\Example\\workspace-0001\\ours-labs-management\\scratch\\public-ja-candidates\\pi4gpio",
   "metadata_limitations": "Actions artifactを取得可能な全件で展開せず階層内file名・UTF-8文字列・生成metadataの禁止patternを確認。Actions実行log全文の再読取り・実機再実証は未実施。",
   "actions_artifact_review": {
     "checked": [],
