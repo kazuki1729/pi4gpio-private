@@ -40,7 +40,8 @@ jobs:
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
 
   python-client:
-    runs-on: ubuntu-latest
+    # Python 3.9 binaries are available on this runner; ubuntu-latest can move.
+    runs-on: ubuntu-24.04
     strategy:
       matrix:
         python-version: ["3.9", "3.12"]
