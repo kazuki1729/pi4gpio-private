@@ -10,7 +10,8 @@ permissions:
 
 jobs:
   operations-safety:
-    runs-on: ubuntu-latest
+    # Keep the Python 3.9 compatibility job on a supported runner image.
+    runs-on: ubuntu-24.04
     strategy:
       matrix:
         python-version: ["3.9", "3.12"]
