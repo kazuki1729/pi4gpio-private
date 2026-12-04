@@ -1,3 +1,4 @@
+# Public example: user0001 and environment paths are fictional; configure for your environment.
 #!/usr/bin/env python3
 """Pi4gpioセンサー統合試験ランナー。
 
@@ -22,7 +23,7 @@ from typing import Any, Callable, Dict, Iterable, Mapping, Optional, Tuple
 
 DEFAULT_PRODUCTION_SERVICE = "sensor-tiered-client.service"
 DEFAULT_DAEMON_SERVICE = "pi4gpio.service"
-DEFAULT_OUTPUT = "/home/pi/pi4gpio-test/results/sensor_test.jsonl"
+DEFAULT_OUTPUT = "/home/user0001/pi4gpio-test/results/sensor_test.jsonl"
 DEFAULT_INTERVAL_SEC = 10.0
 DEFAULT_DURATION_SEC = 60.0
 
