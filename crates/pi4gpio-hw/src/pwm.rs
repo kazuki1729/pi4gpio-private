@@ -331,6 +331,83 @@ mod tests {
         ));
     }
 
+    // 周波数の入力境界を検証する。
+    #[test]
+    fn pwm_frequency_boundaries() {
+        let min = PwmConfig::from_frequency_duty_ppm(1, 500_000, PwmPolarity::Normal).unwrap();
+
+        assert_eq!(min.period_ns(), 1_000_000_000);
+
+        let max = PwmConfig::from_frequency_duty_ppm(1_000_000_000, 500_000, PwmPolarity::Normal)
+            .unwrap();
+
+        assert_eq!(max.period_ns(), 1);
+
+        for frequency in [0, 1_000_000_001, u64::MAX] {
+            assert!(matches!(
+                PwmConfig::from_frequency_duty_ppm(
+                    frequency,
+                    500_000,
+                    PwmPolarity::Normal,
+                ),
+                Err(PwmError::InvalidFrequency(value))
+                    if value == frequency
+            ));
+        }
+    }
+
+    // デューティ比の入力境界を検証する。
+    #[test]
+    fn pwm_duty_boundaries() {
+        for duty in [0, 1, 999_999, 1_000_000] {
+            let config =
+                PwmConfig::from_frequency_duty_ppm(1_000, duty, PwmPolarity::Normal).unwrap();
+
+            assert_eq!(config.duty_cycle_ns(), u64::from(duty));
+        }
+
+        for duty in [1_000_001, u32::MAX] {
+            assert!(matches!(
+                PwmConfig::from_frequency_duty_ppm(
+                    1_000,
+                    duty,
+                    PwmPolarity::Normal,
+                ),
+                Err(PwmError::InvalidDutyPpm(value))
+                    if value == duty
+            ));
+        }
+    }
+
+    // 不正な周期・デューティ時間を拒否する。
+    #[test]
+    fn pwm_period_and_duty_validation() {
+        assert!(matches!(
+            PwmConfig::new(0, 0, PwmPolarity::Normal),
+            Err(PwmError::ZeroPeriod)
+        ));
+
+        assert!(matches!(
+            PwmConfig::new(100, 101, PwmPolarity::Normal),
+            Err(PwmError::DutyExceedsPeriod {
+                duty_cycle_ns: 101,
+                period_ns: 100,
+            })
+        ));
+
+        assert!(PwmConfig::new(100, 100, PwmPolarity::Normal,).is_ok());
+    }
+
+    // 整数除算による丸めと極性の保持を検証する。
+    #[test]
+    fn pwm_rounding_and_polarity() {
+        let config = PwmConfig::from_frequency_duty_ppm(3, 500_000, PwmPolarity::Inversed).unwrap();
+
+        assert_eq!(config.period_ns(), 333_333_333);
+        assert_eq!(config.duty_cycle_ns(), 166_666_666);
+        assert_eq!(config.polarity(), PwmPolarity::Inversed);
+    }
+
     #[test]
     fn fake_backend_tracks_apply_and_safe_disable() {
         let route = PwmRoute::for_pi4_gpio(12).unwrap();
