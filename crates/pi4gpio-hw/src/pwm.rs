@@ -445,6 +445,103 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
+    // 反転極性がsysfsへ正しく反映されることを検証する。
+    #[test]
+    fn sysfs_backend_applies_inversed_polarity() {
+        let root = temporary_root();
+        let channel = create_sysfs_fixture(&root);
+        let route = PwmRoute::for_pi4_gpio(12).unwrap();
+        let mut backend = LinuxSysfsPwmBackend::with_root(&root, 7);
+
+        let pwm_state = PwmState {
+            config: PwmConfig::from_frequency_duty_ppm(1_000, 250_000, PwmPolarity::Inversed)
+                .unwrap(),
+            enabled: true,
+        };
+
+        backend.apply(route, pwm_state).unwrap();
+
+        assert_eq!(
+            fs::read_to_string(channel.join("polarity")).unwrap(),
+            "inversed"
+        );
+        assert_eq!(
+            fs::read_to_string(channel.join("period")).unwrap(),
+            "1000000"
+        );
+        assert_eq!(
+            fs::read_to_string(channel.join("duty_cycle")).unwrap(),
+            "250000"
+        );
+        assert_eq!(fs::read_to_string(channel.join("enable")).unwrap(), "1");
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    // 無効状態の適用と再有効化を検証する。
+    #[test]
+    fn sysfs_backend_applies_disabled_state_and_reenables() {
+        let root = temporary_root();
+        let channel = create_sysfs_fixture(&root);
+        let route = PwmRoute::for_pi4_gpio(12).unwrap();
+        let mut backend = LinuxSysfsPwmBackend::with_root(&root, 7);
+
+        backend.apply(route, state(true)).unwrap();
+        backend.apply(route, state(false)).unwrap();
+
+        assert_eq!(fs::read_to_string(channel.join("enable")).unwrap(), "0");
+        assert_eq!(
+            fs::read_to_string(channel.join("period")).unwrap(),
+            "1000000"
+        );
+        assert_eq!(
+            fs::read_to_string(channel.join("duty_cycle")).unwrap(),
+            "250000"
+        );
+        assert_eq!(
+            fs::read_to_string(channel.join("polarity")).unwrap(),
+            "normal"
+        );
+
+        backend.apply(route, state(true)).unwrap();
+
+        assert_eq!(fs::read_to_string(channel.join("enable")).unwrap(), "1");
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    // 通常極性から反転極性への変更を検証する。
+    #[test]
+    fn sysfs_backend_changes_normal_to_inversed_polarity() {
+        let root = temporary_root();
+        let channel = create_sysfs_fixture(&root);
+        let route = PwmRoute::for_pi4_gpio(12).unwrap();
+        let mut backend = LinuxSysfsPwmBackend::with_root(&root, 7);
+
+        backend.apply(route, state(true)).unwrap();
+
+        assert_eq!(
+            fs::read_to_string(channel.join("polarity")).unwrap(),
+            "normal"
+        );
+
+        let inversed_state = PwmState {
+            config: PwmConfig::from_frequency_duty_ppm(1_000, 250_000, PwmPolarity::Inversed)
+                .unwrap(),
+            enabled: true,
+        };
+
+        backend.apply(route, inversed_state).unwrap();
+
+        assert_eq!(
+            fs::read_to_string(channel.join("polarity")).unwrap(),
+            "inversed"
+        );
+        assert_eq!(fs::read_to_string(channel.join("enable")).unwrap(), "1");
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn sysfs_backend_rejects_unexported_channel_without_writing() {
         let root = temporary_root();
