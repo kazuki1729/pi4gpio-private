@@ -461,4 +461,86 @@ mod tests {
 
         fs::remove_dir_all(root).unwrap();
     }
+
+    // Reject malformed channel counts before writing PWM attributes.
+    #[test]
+    fn sysfs_backend_rejects_invalid_npwm() {
+        let root = temporary_root();
+        let channel = create_sysfs_fixture(&root);
+        let npwm = root.join("pwmchip7").join("npwm");
+
+        fs::write(&npwm, "invalid\n").unwrap();
+
+        let route = PwmRoute::for_pi4_gpio(12).unwrap();
+        let mut backend = LinuxSysfsPwmBackend::with_root(&root, 7);
+
+        assert!(matches!(
+            backend.apply(route, state(true)),
+            Err(PwmError::InvalidInteger { path, value })
+                if path == npwm && value == "invalid"
+        ));
+
+        for attribute in ["enable", "duty_cycle", "period", "polarity"] {
+            assert_eq!(fs::read_to_string(channel.join(attribute)).unwrap(), "");
+        }
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    // Reject missing channel count attributes.
+    #[test]
+    fn sysfs_backend_rejects_missing_npwm() {
+        let root = temporary_root();
+        let channel = create_sysfs_fixture(&root);
+        let npwm = root.join("pwmchip7").join("npwm");
+
+        fs::remove_file(&npwm).unwrap();
+
+        let route = PwmRoute::for_pi4_gpio(12).unwrap();
+        let mut backend = LinuxSysfsPwmBackend::with_root(&root, 7);
+
+        assert!(matches!(
+            backend.apply(route, state(true)),
+            Err(PwmError::Io {
+                operation: "read",
+                path,
+                ..
+            }) if path == npwm
+        ));
+
+        for attribute in ["enable", "duty_cycle", "period", "polarity"] {
+            assert_eq!(fs::read_to_string(channel.join(attribute)).unwrap(), "");
+        }
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    // Reject channels outside the hardware channel range.
+    #[test]
+    fn sysfs_backend_rejects_out_of_range_channel() {
+        let root = temporary_root();
+        let channel = create_sysfs_fixture(&root);
+
+        let route = PwmRoute {
+            gpio: 12,
+            channel: 2,
+        };
+
+        let mut backend = LinuxSysfsPwmBackend::with_root(&root, 7);
+
+        assert!(matches!(
+            backend.apply(route, state(true)),
+            Err(PwmError::ChannelOutOfRange {
+                chip: 7,
+                channel: 2,
+                npwm: 2,
+            })
+        ));
+
+        for attribute in ["enable", "duty_cycle", "period", "polarity"] {
+            assert_eq!(fs::read_to_string(channel.join(attribute)).unwrap(), "");
+        }
+
+        fs::remove_dir_all(root).unwrap();
+    }
 }
