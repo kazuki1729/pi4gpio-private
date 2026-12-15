@@ -408,6 +408,75 @@ mod tests {
         assert_eq!(config.polarity(), PwmPolarity::Inversed);
     }
 
+    // PWM設定途中で属性へのアクセスに失敗した場合、
+    // 後続の設定処理が中断されることを検証する。
+    #[test]
+    fn sysfs_backend_stops_apply_on_missing_attribute() {
+        let attributes = ["enable", "duty_cycle", "polarity", "period"];
+
+        let cases = [
+            ("enable", [None, Some("7"), Some("normal"), Some("2000000")]),
+            (
+                "duty_cycle",
+                [Some("0"), None, Some("normal"), Some("2000000")],
+            ),
+            ("polarity", [Some("0"), Some("0"), None, Some("2000000")]),
+            ("period", [Some("0"), Some("0"), Some("inversed"), None]),
+        ];
+
+        for (missing, expected) in cases {
+            let root = temporary_root();
+            let channel = create_sysfs_fixture(&root);
+
+            // 設定変更前の状態を模擬する。
+            fs::write(channel.join("enable"), "1").unwrap();
+            fs::write(channel.join("duty_cycle"), "7").unwrap();
+            fs::write(channel.join("polarity"), "normal").unwrap();
+            fs::write(channel.join("period"), "2000000").unwrap();
+
+            let missing_path = channel.join(missing);
+            fs::remove_file(&missing_path).unwrap();
+
+            let route = PwmRoute::for_pi4_gpio(12).unwrap();
+            let mut backend = LinuxSysfsPwmBackend::with_root(&root, 7);
+
+            let pwm_state = PwmState {
+                config: PwmConfig::from_frequency_duty_ppm(1_000, 250_000, PwmPolarity::Inversed)
+                    .unwrap(),
+                enabled: true,
+            };
+
+            assert!(matches!(
+                backend.apply(route, pwm_state),
+                Err(PwmError::Io {
+                    operation: "open",
+                    path,
+                    ..
+                }) if path == missing_path
+            ));
+
+            // 障害発生箇所以降の属性が変更されていないことを確認する。
+            for (attribute, expected_value) in attributes.iter().copied().zip(expected) {
+                let path = channel.join(attribute);
+
+                match expected_value {
+                    Some(value) => {
+                        assert_eq!(
+                            fs::read_to_string(&path).unwrap(),
+                            value,
+                            "missing={missing}, attribute={attribute}"
+                        );
+                    }
+                    None => {
+                        assert!(!path.exists());
+                    }
+                }
+            }
+
+            fs::remove_dir_all(root).unwrap();
+        }
+    }
+
     #[test]
     fn fake_backend_tracks_apply_and_safe_disable() {
         let route = PwmRoute::for_pi4_gpio(12).unwrap();
